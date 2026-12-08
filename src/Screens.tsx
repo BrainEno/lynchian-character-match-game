@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CHARACTERS, CHAR_MAP, UNI, UNIVERSES, type UniverseId } from './data/characters';
 import { LEVELS } from './levels';
 import { Portrait } from './art/Sprite';
-import { mechanics } from './Game';
+import { mechanics } from './Game.tsx';
 import { SettingsPanel } from './SettingsPanel';
 import type { Run } from './game';
 import type { Save } from './storage';

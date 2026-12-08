@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import Game from './Game';
+import Game from './Game.tsx';
 import { Gallery, LevelSelect, TitleScreen } from './Screens';
 import { SpriteSheet } from './art/Sprite';
 import { audio } from './audio';

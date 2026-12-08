@@ -145,8 +145,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--glow); outl
 @keyframes tilein { from { opacity: 0 } to { opacity: 1 } }
 .tile .art { width: 100%; height: 100%; display: block; transition: opacity .5s, filter .5s; }
 .tile::after { content: ""; position: absolute; inset: 0; background: linear-gradient(135deg, rgba(255,255,255,.14), transparent 35%); pointer-events: none; }
-.tile:hover { scale: 1.07; z-index: 3; box-shadow: 0 0 16px var(--glow), 0 2px 0 #000; }
-.tile.sel { border-color: #fff; z-index: 4; scale: 1.1; animation: selpulse 1s infinite; }
+.tile:hover { scale: 1.025; z-index: 3; box-shadow: 0 0 12px var(--glow), 0 2px 0 #000; }
+.tile.sel { border-color: #fff; z-index: 4; scale: 1.05; animation: selpulse 1s infinite; }
 @keyframes selpulse { 0%, 100% { box-shadow: 0 0 0 2px var(--glow), 0 0 18px var(--glow); } 50% { box-shadow: 0 0 0 3px #fff, 0 0 34px var(--glow); } }
 .tile.hint { z-index: 4; animation: hintglow .6s infinite alternate; border-color: #ffd24a; }
 @keyframes hintglow { from { box-shadow: 0 0 6px #ffd24a; } to { box-shadow: 0 0 28px 4px #ffd24a; } }
