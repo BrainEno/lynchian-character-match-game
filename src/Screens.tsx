@@ -1,0 +1,275 @@
+import { useState } from 'react';
+import { CHARACTERS, CHAR_MAP, UNI, UNIVERSES, type UniverseId } from './data/characters';
+import { LEVELS } from './levels';
+import { Portrait } from './art/Sprite';
+import { mechanics } from './Game';
+import { SettingsPanel } from './SettingsPanel';
+import type { Run } from './game';
+import type { Save } from './storage';
+
+const FLOATERS: { id: string; x: string; y: string; rot: number; d: number; s: number }[] = [
+  { id: 'cooper', x: '5%', y: '12%', rot: -6, d: 0, s: 1 },
+  { id: 'laura', x: '16%', y: '58%', rot: 5, d: 1.2, s: 0.85 },
+  { id: 'bob', x: '4%', y: '76%', rot: -4, d: 2.4, s: 0.8 },
+  { id: 'giant', x: '84%', y: '10%', rot: 6, d: 0.6, s: 1 },
+  { id: 'mystery', x: '90%', y: '52%', rot: -5, d: 1.8, s: 0.9 },
+  { id: 'rabbit', x: '76%', y: '72%', rot: 4, d: 3, s: 0.85 },
+  { id: 'audrey', x: '24%', y: '4%', rot: 3, d: 2, s: 0.7 },
+  { id: 'frank', x: '70%', y: '4%', rot: -3, d: 3.4, s: 0.7 },
+];
+
+export function TitleScreen({
+  profile,
+  onProfile,
+  savedRun,
+  interacted,
+  onContinue,
+  onStart,
+  onGallery,
+  onReset,
+}: {
+  profile: Save;
+  onProfile: (f: (p: Save) => Save) => void;
+  savedRun: Run | null;
+  interacted: boolean;
+  onContinue: () => void;
+  onStart: () => void;
+  onGallery: () => void;
+  onReset: () => void;
+}) {
+  const [showSet, setShowSet] = useState(false);
+  const seenN = Object.keys(profile.seen).length;
+  return (
+    <div className="screen" style={{ ['--accent' as string]: '#c8283a', ['--glow' as string]: '#ff5a5a' }}>
+      <div className="curtain" style={{ position: 'absolute', inset: 0 }} />
+      <div className="floaters">
+        {FLOATERS.map((f) => (
+          <div
+            key={f.id}
+            className="floater"
+            style={{
+              left: f.x,
+              top: f.y,
+              width: 96 * f.s,
+              borderColor: UNI[CHAR_MAP[f.id].u].color,
+              animationDelay: f.d + 's',
+              ['--rot' as string]: f.rot + 'deg',
+            }}
+          >
+            <Portrait id={f.id} className="art" />
+          </div>
+        ))}
+      </div>
+      <div className="title-wrap">
+        <div className="eyebrow">A Lynchian Link-Up Puzzle</div>
+        <h1 className="title-h" style={{ margin: '14px 0 0' }}>
+          红房间
+          <br />
+          连连看
+        </h1>
+        <div className="title-en">THE RED ROOM · LINK</div>
+        <p style={{ marginTop: 22, color: '#f0d6c6', letterSpacing: '.12em', fontSize: '.95rem', textShadow: '0 0 8px #000' }}>
+          七十张面孔，二十四个梦境，一条会拐弯的闪电。
+        </p>
+        <div className="menu">
+          {savedRun && (
+            <button className="btn primary" onClick={onContinue}>
+              继续游戏 · 第 {savedRun.levelId} 关
+            </button>
+          )}
+          <button className={'btn' + (savedRun ? '' : ' primary')} onClick={onStart}>
+            选择关卡
+          </button>
+          <button className="btn" onClick={onGallery}>
+            收藏馆 · {seenN}/{CHARACTERS.length}
+          </button>
+          <button className="btn" onClick={() => setShowSet(true)}>
+            设置 · 声音与卡片
+          </button>
+        </div>
+        {!interacted && <div style={{ marginTop: 18, opacity: 0.6, fontSize: '.78rem', letterSpacing: '.3em' }}>点击任意处 · 开启声音</div>}
+      </div>
+      <div className="chev" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 42, zIndex: 3, borderTop: '3px solid #000', opacity: 0.92 }} />
+      {showSet && (
+        <div className="overlay">
+          <div className="panel">
+            <button className="close" onClick={() => setShowSet(false)} aria-label="关闭">
+              ✕
+            </button>
+            <div className="eyebrow">SETTINGS</div>
+            <h2>设置</h2>
+            <SettingsPanel profile={profile} onProfile={onProfile} />
+            <div className="row">
+              <button
+                className="btn sm"
+                onClick={() => {
+                  if (confirm('确定要清除全部存档（进度、收藏、设置）吗？')) onReset();
+                }}
+              >
+                清除存档
+              </button>
+              <button className="btn primary sm" onClick={() => setShowSet(false)}>
+                完成
+              </button>
+            </div>
+            <p style={{ fontSize: '.72rem', opacity: 0.6, margin: '12px 0 0' }}>进度、星级、收藏与棋盘会自动保存在本机浏览器中。</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function LevelSelect({
+  profile,
+  onBack,
+  onPlay,
+}: {
+  profile: Save;
+  onBack: () => void;
+  onPlay: (id: number) => void;
+}) {
+  const totalStars = Object.values(profile.stars).reduce((a, b) => a + b, 0);
+  return (
+    <div className="screen" style={{ background: 'radial-gradient(ellipse at 50% 0%, #3a0810, #050305 70%)' }}>
+      <div className="topbar">
+        <button className="btn sm" onClick={onBack}>
+          ← 返回
+        </button>
+        <h2>选择关卡</h2>
+        <div style={{ flex: 1 }} />
+        <div className="stars">
+          ★ {totalStars} / {LEVELS.length * 3}
+        </div>
+      </div>
+      <div className="scroll">
+        <div className="lv-grid">
+          {LEVELS.map((l) => {
+            const locked = l.id > profile.unlocked;
+            const st = profile.stars[l.id] || 0;
+            const u = UNI[l.theme];
+            const mech = mechanics(l);
+            return (
+              <button
+                key={l.id}
+                className={'lv-card' + (locked ? ' locked' : '')}
+                style={{ ['--accent' as string]: u.color, ['--glow' as string]: u.glow }}
+                disabled={locked}
+                onClick={() => onPlay(l.id)}
+              >
+                <span className="no">{l.id}</span>
+                <h3>{locked ? '？？？' : l.zh}</h3>
+                <div className="en">{locked ? 'Locked' : l.en}</div>
+                <div className="tags">
+                  {!locked && <span className="tag">{l.cols}×{l.rows}</span>}
+                  {!locked && mech.map((m) => <span className="tag" key={m}>{m}</span>)}
+                </div>
+                <div style={{ marginTop: 10, fontSize: '.85rem' }} className="stars">
+                  {locked ? (
+                    <span style={{ color: '#aaa', textShadow: 'none' }}>🔒 通关上一关解锁</span>
+                  ) : (
+                    [1, 2, 3].map((i) => (
+                      <span key={i} className={i <= st ? '' : 'off'}>
+                        ★
+                      </span>
+                    ))
+                  )}
+                  {!locked && profile.best[l.id] ? <span style={{ color: '#cdb9a6', textShadow: 'none', marginLeft: 8, fontSize: '.72rem' }}>最高 {profile.best[l.id]}</span> : null}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function Gallery({ profile, onBack }: { profile: Save; onBack: () => void }) {
+  const [tab, setTab] = useState<'all' | UniverseId>('all');
+  const [detail, setDetail] = useState<string | null>(null);
+  const list = CHARACTERS.filter((c) => tab === 'all' || c.u === tab);
+  const seenN = Object.keys(profile.seen).length;
+  const dc = detail ? CHAR_MAP[detail] : null;
+  return (
+    <div className="screen" style={{ background: 'radial-gradient(ellipse at 50% 0%, #1a0a2a, #050305 70%)' }}>
+      <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
+        <filter id="warp" x="-5%" y="-5%" width="110%" height="110%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.012 0.03" numOctaves="2" seed="3" result="n">
+            <animate attributeName="baseFrequency" dur="11s" values="0.012 0.03;0.02 0.06;0.012 0.03" repeatCount="indefinite" />
+          </feTurbulence>
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="5" />
+        </filter>
+      </svg>
+      <div className="topbar">
+        <button className="btn sm" onClick={onBack}>
+          ← 返回
+        </button>
+        <h2>收藏馆</h2>
+        <div style={{ flex: 1 }} />
+        <div className="stat" style={{ letterSpacing: '.15em' }}>
+          已收录 <b style={{ color: '#ffd9a8' }}>{seenN}</b> / {CHARACTERS.length}
+        </div>
+      </div>
+      <div className="tabs">
+        <button className={'tab' + (tab === 'all' ? ' on' : '')} style={{ ['--c' as string]: '#7a1a2a' }} onClick={() => setTab('all')}>
+          全部
+        </button>
+        {UNIVERSES.map((u) => {
+          const total = CHARACTERS.filter((c) => c.u === u.id).length;
+          const got = CHARACTERS.filter((c) => c.u === u.id && profile.seen[c.id]).length;
+          return (
+            <button key={u.id} className={'tab' + (tab === u.id ? ' on' : '')} style={{ ['--c' as string]: u.color }} onClick={() => setTab(u.id)}>
+              {u.zh} {got}/{total}
+            </button>
+          );
+        })}
+      </div>
+      <div className="scroll">
+        <div className="gal-grid">
+          {list.map((c) => {
+            const got = !!profile.seen[c.id];
+            return (
+              <button
+                key={c.id}
+                className={'gal-card' + (got ? '' : ' locked')}
+                style={{ ['--c' as string]: UNI[c.u].color }}
+                onClick={() => got && setDetail(c.id)}
+                aria-label={got ? c.zh : '未收录'}
+              >
+                <div className="frame">
+                  <Portrait id={c.id} className="art" />
+                </div>
+                <div className="cap">
+                  {got ? c.zh : '？？？'}
+                  <i>{got ? c.en : UNI[c.u].zh}</i>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {dc && (
+        <div className="overlay" onClick={() => setDetail(null)}>
+          <div className="panel" style={{ maxWidth: 760, ['--accent' as string]: UNI[dc.u].color, ['--glow' as string]: UNI[dc.u].glow }} onClick={(e) => e.stopPropagation()}>
+            <button className="close" onClick={() => setDetail(null)} aria-label="关闭">
+              ✕
+            </button>
+            <div className="detail" style={{ ['--c' as string]: UNI[dc.u].color }}>
+              <div className="big" style={{ filter: 'url(#warp)' }}>
+                <Portrait id={dc.id} className="art" />
+              </div>
+              <div className="info">
+                <div className="work">{dc.work}</div>
+                <h3>{dc.zh}</h3>
+                <div className="en">{dc.en}</div>
+                <p>{dc.line}</p>
+                <div className="eyebrow">连过 {profile.seen[dc.id]} 次</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

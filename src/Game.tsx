@@ -1,0 +1,739 @@
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LEVELS, type Level } from './levels';
+import { CHAR_MAP, UNI } from './data/characters';
+import { Portrait } from './art/Sprite';
+import { audio } from './audio';
+import {
+  applyGravity,
+  countTiles,
+  findMove,
+  findPath,
+  newRun,
+  reveal,
+  shuffleGrid,
+  syncIds,
+  type Grid,
+  type Pt,
+  type Run,
+  type Tile,
+} from './game';
+import { writeRun, type Save } from './storage';
+import { SettingsPanel } from './SettingsPanel';
+
+interface Props {
+  levelId: number;
+  resume: Run | null;
+  profile: Save;
+  onProfile: (f: (p: Save) => Save) => void;
+  onExit: () => void;
+  onNext: (id: number) => void;
+  onRetry: () => void;
+}
+
+type Phase = 'intro' | 'play' | 'pause' | 'won' | 'lost';
+
+const GRAV: Record<string, string> = {
+  none: '',
+  down: '重力 ↓',
+  up: '重力 ↑',
+  left: '重力 ←',
+  right: '重力 →',
+  centerH: '左右合拢',
+  centerV: '上下合拢',
+};
+const SHAPE: Record<string, string> = {
+  diamond: '菱形',
+  ring: '回字',
+  cross: '十字',
+  hourglass: '沙漏',
+  holes: '窗洞',
+  twin: '双岛',
+  stairs: '阶梯',
+  frame: '边框',
+};
+
+export const mechanics = (l: Level) => {
+  const t: string[] = [];
+  if (GRAV[l.gravity]) t.push(GRAV[l.gravity]);
+  if (SHAPE[l.shape]) t.push(SHAPE[l.shape]);
+  if (l.veil) t.push('红幕迷雾');
+  if (l.walls) t.push('立柱');
+  if (l.drift) t.push('分身换位');
+  if (l.blackout) t.push('突然停电');
+  return t;
+};
+
+const fmt = (s: number) => {
+  const v = Math.max(0, Math.ceil(s));
+  return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;
+};
+
+function jag(points: [number, number][]): string {
+  const out: string[] = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const [x1, y1] = points[i];
+    const [x2, y2] = points[i + 1];
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    const n = Math.max(2, Math.round(len / 11));
+    const nx = -(y2 - y1) / (len || 1);
+    const ny = (x2 - x1) / (len || 1);
+    for (let k = 0; k < n; k++) {
+      const t = k / n;
+      const off = k === 0 ? 0 : (Math.random() - 0.5) * 7;
+      out.push(`${(x1 + (x2 - x1) * t + nx * off).toFixed(1)},${(y1 + (y2 - y1) * t + ny * off).toFixed(1)}`);
+    }
+  }
+  const last = points[points.length - 1];
+  out.push(`${last[0]},${last[1]}`);
+  return out.join(' ');
+}
+
+function find(grid: Grid, id: number): Pt | null {
+  for (let r = 0; r < grid.length; r++)
+    for (let c = 0; c < grid[r].length; c++) if (grid[r][c]?.id === id) return [r, c];
+  return null;
+}
+
+interface TileProps {
+  tile: Tile;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  sel: boolean;
+  hint: boolean;
+  warn: boolean;
+  shake: boolean;
+  onPick: (id: number) => void;
+  onHover: (t: string | null) => void;
+}
+
+const TileView = memo(function TileView({ tile, x, y, w, h, sel, hint, warn, shake, onPick, onHover }: TileProps) {
+  const style = { width: w, height: h, transform: `translate(${x}px, ${y}px)` };
+  if (tile.wall) return <div className="wall" style={style} />;
+  const cls = ['tile', sel && 'sel', hint && 'hint', warn && 'warn', shake && 'shake', tile.veil && 'veil'].filter(Boolean).join(' ');
+  return (
+    <button
+      className={cls}
+      style={style}
+      aria-label={CHAR_MAP[tile.t]?.zh}
+      onClick={() => onPick(tile.id)}
+      onMouseEnter={() => !tile.veil && onHover(tile.t)}
+      onMouseLeave={() => onHover(null)}
+    >
+      {tile.veil ? <div className="veil-face" /> : <Portrait id={tile.t} className="art" />}
+    </button>
+  );
+});
+
+interface Ghost {
+  key: number;
+  t: string;
+  r: number;
+  c: number;
+}
+
+export default function Game({ levelId, resume, profile, onProfile, onExit, onNext, onRetry }: Props) {
+  const level = LEVELS[levelId - 1];
+  const uni = UNI[level.theme];
+  const settings = profile.settings;
+
+  const [run, setRun] = useState<Run>(() => {
+    if (resume) {
+      syncIds(resume.grid);
+      return resume;
+    }
+    return newRun(level);
+  });
+  const runRef = useRef(run);
+  runRef.current = run;
+  const [phase, setPhase] = useState<Phase>(resume ? 'pause' : 'intro');
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
+
+  const [sel, setSel] = useState<number | null>(null);
+  const selRef = useRef<number | null>(null);
+  selRef.current = sel;
+  const [hintIds, setHintIds] = useState<number[]>([]);
+  const [warnIds, setWarnIds] = useState<number[]>([]);
+  const [shakeIds, setShakeIds] = useState<number[]>([]);
+  const [ghosts, setGhosts] = useState<Ghost[]>([]);
+  const [bolt, setBolt] = useState<{ key: number; pts: string } | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<{ key: number; t: string }[]>([]);
+  const [dark, setDark] = useState(false);
+  const [flicker, setFlicker] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [result, setResult] = useState<{ stars: number; bonus: number; score: number; found: string[] } | null>(null);
+  const [area, setArea] = useState({ w: 900, h: 600 });
+
+  const areaRef = useRef<HTMLDivElement>(null);
+  const keyN = useRef(1);
+  const lastMatch = useRef(0);
+  const driftAcc = useRef(0);
+  const driftPair = useRef<[number, number] | null>(null);
+  const blackAcc = useRef(0);
+  const tickN = useRef(0);
+  const timeouts = useRef<number[]>([]);
+  const later = useCallback((fn: () => void, ms: number) => {
+    const id = window.setTimeout(fn, ms);
+    timeouts.current.push(id);
+    return id;
+  }, []);
+
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  const discard = useRef(false);
+
+  useEffect(() => {
+    const ids = timeouts.current;
+    return () => {
+      ids.forEach((i) => clearTimeout(i));
+      const ph = phaseRef.current;
+      if (!discard.current && (ph === 'play' || ph === 'pause') && runRef.current.timeLeft > 0 && countTiles(runRef.current.grid) > 0) {
+        writeRun(runRef.current);
+      }
+    };
+  }, []);
+
+  /* ----- 尺寸自适应 ----- */
+  useEffect(() => {
+    const el = areaRef.current;
+    if (!el) return;
+    const upd = () => setArea({ w: el.clientWidth, h: el.clientHeight });
+    upd();
+    const ro = new ResizeObserver(upd);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const { cols, rows } = level;
+  const fit = useMemo(() => {
+    const s1 = (area.w - 16) / (cols + 0.9) - 4;
+    const s2 = ((area.h - 16) / (rows + 0.9) - 4) / 1.2;
+    return Math.max(28, Math.min(120, Math.floor(Math.min(s1, s2))));
+  }, [area, cols, rows]);
+  const size = settings.auto ? fit : settings.cardSize;
+  const G = useMemo(() => {
+    const w = size;
+    const h = Math.round(size * 1.2);
+    const gap = Math.max(3, Math.round(size * 0.07));
+    const pw = w + gap;
+    const ph = h + gap;
+    const padX = Math.round(pw * 0.5);
+    const padY = Math.round(ph * 0.5);
+    return { w, h, gap, pw, ph, padX, padY, W: cols * pw - gap + padX * 2, H: rows * ph - gap + padY * 2 };
+  }, [size, cols, rows]);
+  const Gref = useRef(G);
+  Gref.current = G;
+
+  /* ----- 计时与机制 ----- */
+  useEffect(() => {
+    if (phase !== 'play') return;
+    const id = window.setInterval(() => {
+      const cur = runRef.current;
+      if (cur.timeLeft - 0.25 <= 0) {
+        setRun({ ...cur, timeLeft: 0, combo: 0 });
+        setPhase('lost');
+        writeRun(null);
+        audio.lose();
+        return;
+      }
+      const stale = performance.now() - lastMatch.current > 6000;
+      setRun((r) => ({ ...r, timeLeft: r.timeLeft - 0.25, combo: stale ? 0 : r.combo }));
+
+      // 分身换位
+      if (level.drift) {
+        driftAcc.current += 0.25;
+        if (driftAcc.current >= level.drift - 1.6 && !driftPair.current) {
+          const tiles: Tile[] = [];
+          runRef.current.grid.forEach((row) => row.forEach((t) => t && !t.wall && !t.veil && tiles.push(t)));
+          if (tiles.length >= 2) {
+            const a = tiles[Math.floor(Math.random() * tiles.length)];
+            const others = tiles.filter((t) => t.t !== a.t);
+            if (others.length) {
+              const b = others[Math.floor(Math.random() * others.length)];
+              driftPair.current = [a.id, b.id];
+              setWarnIds([a.id, b.id]);
+              audio.warn();
+            }
+          }
+        }
+        if (driftAcc.current >= level.drift) {
+          driftAcc.current = 0;
+          const pair = driftPair.current;
+          driftPair.current = null;
+          setWarnIds([]);
+          if (pair) {
+            setRun((r) => {
+              const pa = find(r.grid, pair[0]);
+              const pb = find(r.grid, pair[1]);
+              if (!pa || !pb) return r;
+              const g = r.grid.map((row) => row.slice());
+              const tmp = g[pa[0]][pa[1]];
+              g[pa[0]][pa[1]] = g[pb[0]][pb[1]];
+              g[pb[0]][pb[1]] = tmp;
+              return { ...r, grid: g };
+            });
+            audio.shuffle();
+          }
+        }
+      }
+      // 停电
+      if (level.blackout) {
+        blackAcc.current += 0.25;
+        if (blackAcc.current >= level.blackout) {
+          blackAcc.current = 0;
+          setFlicker(true);
+          audio.warn();
+          later(() => {
+            setFlicker(false);
+            setDark(true);
+            later(() => setDark(false), 2200);
+          }, 800);
+        }
+      }
+      tickN.current++;
+      if (tickN.current % 20 === 0) writeRun(runRef.current);
+    }, 250);
+    return () => clearInterval(id);
+  }, [phase, level.drift, level.blackout, later]);
+
+  // 切后台自动暂停；Esc 暂停
+  useEffect(() => {
+    const vis = () => {
+      if (document.hidden && phaseRef.current === 'play') setPhase('pause');
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPhase((p) => (p === 'play' ? 'pause' : p === 'pause' ? 'play' : p));
+    };
+    document.addEventListener('visibilitychange', vis);
+    window.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('visibilitychange', vis);
+      window.removeEventListener('keydown', key);
+    };
+  }, []);
+
+  // 持久化棋盘
+  useEffect(() => {
+    if (phase === 'play' || phase === 'pause') writeRun(run);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [run.grid, phase]);
+
+  // 无路可走时自动洗牌
+  useEffect(() => {
+    if (phase !== 'play') return;
+    if (countTiles(run.grid) === 0) return;
+    if (!findMove(run.grid)) {
+      const id = later(() => {
+        audio.shuffle();
+        setNotice('无路可走 · 红房间替你重新洗牌');
+        later(() => setNotice(null), 2200);
+        setRun((r) => ({ ...r, grid: shuffleGrid(r.grid) }));
+        setSel(null);
+      }, 750);
+      return () => clearTimeout(id);
+    }
+  }, [run.grid, phase, later]);
+
+  /* ----- 结算 ----- */
+  const finish = useCallback(
+    (r: Run) => {
+      const ratio = r.timeLeft / r.totalTime;
+      const stars = ratio >= 0.4 ? 3 : ratio >= 0.15 ? 2 : 1;
+      const bonus = Math.round(r.timeLeft) * 10 + stars * 500;
+      const score = r.score + bonus;
+      setResult({ stars, bonus, score, found: r.found });
+      writeRun(null);
+      onProfile((p) => ({
+        ...p,
+        unlocked: Math.max(p.unlocked, Math.min(LEVELS.length, levelId + 1)),
+        stars: { ...p.stars, [levelId]: Math.max(p.stars[levelId] || 0, stars) },
+        best: { ...p.best, [levelId]: Math.max(p.best[levelId] || 0, score) },
+        plays: p.plays + 1,
+      }));
+      audio.win();
+      setPhase('won');
+    },
+    [levelId, onProfile],
+  );
+
+  /* ----- 点击 ----- */
+  const onPick = useCallback(
+    (id: number) => {
+      if (phaseRef.current !== 'play') return;
+      const r = runRef.current;
+      const pos = find(r.grid, id);
+      if (!pos) return;
+      const tile = r.grid[pos[0]][pos[1]];
+      if (!tile || tile.wall || tile.veil) return;
+      const cur = selRef.current;
+      if (cur === null) {
+        setSel(id);
+        audio.select();
+        return;
+      }
+      if (cur === id) {
+        setSel(null);
+        return;
+      }
+      const sp = find(r.grid, cur);
+      const st = sp ? r.grid[sp[0]][sp[1]] : null;
+      if (!sp || !st) {
+        setSel(id);
+        return;
+      }
+      if (st.t !== tile.t) {
+        setSel(id);
+        audio.select();
+        return;
+      }
+      const path = findPath(r.grid, sp, pos);
+      if (!path) {
+        setShakeIds([cur, id]);
+        later(() => setShakeIds([]), 380);
+        setSel(null);
+        audio.fail();
+        setRun((x) => ({ ...x, combo: 0, mistakes: x.mistakes + 1 }));
+        return;
+      }
+      // ---- 成功消除 ----
+      const g = Gref.current;
+      const px = (pc: number) =>
+        pc === 0 ? g.padX * 0.45 : pc === cols + 1 ? g.W - g.padX * 0.45 : g.padX + (pc - 1) * g.pw + g.w / 2;
+      const py = (pr: number) =>
+        pr === 0 ? g.padY * 0.45 : pr === rows + 1 ? g.H - g.padY * 0.45 : g.padY + (pr - 1) * g.ph + g.h / 2;
+      setBolt({ key: keyN.current++, pts: jag(path.map(([pr, pc]) => [px(pc), py(pr)] as [number, number])) });
+      const gk = keyN.current++;
+      setGhosts((gs) => [...gs, { key: gk, t: tile.t, r: sp[0], c: sp[1] }, { key: gk + 1000000, t: tile.t, r: pos[0], c: pos[1] }]);
+      later(() => setGhosts((gs) => gs.filter((x) => x.key !== gk && x.key !== gk + 1000000)), 520);
+      later(() => setBolt(null), 600);
+      setSel(null);
+      setHintIds([]);
+
+      const now = performance.now();
+      const combo = now - lastMatch.current < 6000 ? r.combo + 1 : 1;
+      lastMatch.current = now;
+      audio.match(combo);
+
+      let grid: Grid = r.grid.map((row) => row.slice());
+      grid[sp[0]][sp[1]] = null;
+      grid[pos[0]][pos[1]] = null;
+      grid = applyGravity(grid, level.gravity);
+      grid = reveal(grid);
+
+      const isNew = !profileRef.current.seen[tile.t] && !r.found.includes(tile.t);
+      onProfile((p) => ({ ...p, seen: { ...p.seen, [tile.t]: (p.seen[tile.t] || 0) + 1 } }));
+      if (isNew) {
+        const k = keyN.current++;
+        setToasts((ts) => [...ts, { key: k, t: tile.t }]);
+        later(() => setToasts((ts) => ts.filter((x) => x.key !== k)), 3600);
+      }
+      const next: Run = {
+        ...r,
+        grid,
+        combo,
+        maxCombo: Math.max(r.maxCombo, combo),
+        score: r.score + 100 * Math.min(combo, 8),
+        timeLeft: r.timeLeft + 1 + Math.min(combo, 6) * 0.5,
+        pairsDone: r.pairsDone + 1,
+        found: isNew ? [...r.found, tile.t] : r.found,
+      };
+      setRun(next);
+      if (countTiles(grid) === 0) finish(next);
+    },
+    [cols, rows, level.gravity, later, onProfile, finish],
+  );
+
+  /* ----- 道具 ----- */
+  const useHint = () => {
+    if (phase !== 'play' || run.hints <= 0) return;
+    const mv = findMove(run.grid);
+    if (!mv) return;
+    const a = run.grid[mv.a[0]][mv.a[1]];
+    const b = run.grid[mv.b[0]][mv.b[1]];
+    if (!a || !b) return;
+    setHintIds([a.id, b.id]);
+    audio.hint();
+    later(() => setHintIds([]), 2800);
+    setRun((r) => ({ ...r, hints: r.hints - 1 }));
+  };
+  const useShuffle = () => {
+    if (phase !== 'play' || run.shuffles <= 0) return;
+    audio.shuffle();
+    setSel(null);
+    setRun((r) => ({ ...r, shuffles: r.shuffles - 1, grid: shuffleGrid(r.grid), combo: 0 }));
+  };
+  const useCoffee = () => {
+    if (phase !== 'play' || run.coffee <= 0) return;
+    audio.coffee();
+    setNotice('一杯好咖啡，+20 秒');
+    later(() => setNotice(null), 1600);
+    setRun((r) => ({ ...r, coffee: r.coffee - 1, timeLeft: r.timeLeft + 20 }));
+  };
+
+  const setSize = (v: number) => onProfile((p) => ({ ...p, settings: { ...p.settings, cardSize: v, auto: false } }));
+  const timePct = Math.max(0, Math.min(1, run.timeLeft / run.totalTime));
+  const hoverChar = hover ? CHAR_MAP[hover] : null;
+
+  const cells = useMemo(() => {
+    const out: { tile: Tile; r: number; c: number }[] = [];
+    run.grid.forEach((row, r) => row.forEach((tile, c) => tile && out.push({ tile, r, c })));
+    return out;
+  }, [run.grid]);
+
+  return (
+    <div className="screen game" style={{ ['--accent' as string]: uni.color, ['--glow' as string]: uni.glow }}>
+      <div className="hud">
+        <button className="btn sm" onClick={onExit} aria-label="返回">
+          ← 离开
+        </button>
+        <div className="lvname">
+          第 {level.id} 关 · {level.zh}
+        </div>
+        <div style={{ flex: 1 }} />
+        {run.combo > 1 && (
+          <div className="combo" key={run.combo}>
+            连击 ×{Math.min(run.combo, 8)}
+          </div>
+        )}
+        <div className="stat">
+          得分 <b>{run.score}</b>
+        </div>
+        <div className="stat">
+          剩余 <b>{run.pairsTotal - run.pairsDone}</b> 对
+        </div>
+        <div className="stat">
+          <b>{fmt(run.timeLeft)}</b>
+        </div>
+        <button className="btn sm" onClick={() => setShowSettings((s) => !s)} aria-label="设置">
+          ⚙ 设置
+        </button>
+        <button className="btn sm" onClick={() => setPhase((p) => (p === 'play' ? 'pause' : p))} disabled={phase !== 'play'}>
+          ❚❚
+        </button>
+      </div>
+      <div className="timewrap">
+        <div className={'timebar' + (timePct < 0.2 ? ' low' : '')}>
+          <i style={{ width: timePct * 100 + '%' }} />
+        </div>
+      </div>
+      {showSettings && (
+        <div className="pop">
+          <SettingsPanel profile={profile} onProfile={onProfile} />
+        </div>
+      )}
+      {dark && <div className="darkbanner">— 停 电 —</div>}
+      {notice && <div className="notice">{notice}</div>}
+
+      <div className="board-area" ref={areaRef}>
+        <div
+          className={['board', phase !== 'play' && 'hide', dark && 'dark', flicker && 'flicker'].filter(Boolean).join(' ')}
+          style={{ width: G.W, height: G.H }}
+        >
+          {cells.map(({ tile, r, c }) => (
+            <TileView
+              key={tile.id}
+              tile={tile}
+              x={G.padX + c * G.pw}
+              y={G.padY + r * G.ph}
+              w={G.w}
+              h={G.h}
+              sel={sel === tile.id}
+              hint={hintIds.includes(tile.id)}
+              warn={warnIds.includes(tile.id)}
+              shake={shakeIds.includes(tile.id)}
+              onPick={onPick}
+              onHover={setHover}
+            />
+          ))}
+          {ghosts.map((gh) => (
+            <div
+              key={gh.key}
+              className="ghost"
+              style={{ width: G.w, height: G.h, transform: `translate(${G.padX + gh.c * G.pw}px, ${G.padY + gh.r * G.ph}px)` }}
+            >
+              <Portrait id={gh.t} className="art" />
+            </div>
+          ))}
+          {bolt && (
+            <svg className="bolt-layer" width={G.W} height={G.H} key={bolt.key}>
+              <polyline points={bolt.pts} stroke={uni.glow} strokeWidth="9" opacity=".35" />
+              <polyline points={bolt.pts} stroke="#fff" strokeWidth="2.6" style={{ filter: `drop-shadow(0 0 5px ${uni.glow})` }} />
+            </svg>
+          )}
+        </div>
+      </div>
+
+      <div className="dock">
+        <button className="btn sm" onClick={useHint} disabled={phase !== 'play' || run.hints <= 0}>
+          提示<span className="n">{run.hints}</span>
+        </button>
+        <button className="btn sm" onClick={useShuffle} disabled={phase !== 'play' || run.shuffles <= 0}>
+          洗牌<span className="n">{run.shuffles}</span>
+        </button>
+        <button className="btn sm" onClick={useCoffee} disabled={phase !== 'play' || run.coffee <= 0}>
+          ☕ 好咖啡<span className="n">{run.coffee}</span>
+        </button>
+        <div className="hovername">{hoverChar ? `${hoverChar.zh} · ${hoverChar.en}` : ''}</div>
+        <div className="sizer">
+          卡片
+          <input type="range" min={30} max={120} value={size} onChange={(e) => setSize(+e.target.value)} aria-label="卡片大小" />
+          <span style={{ width: 34 }}>{size}</span>
+          <button
+            className="btn sm"
+            onClick={() => onProfile((p) => ({ ...p, settings: { ...p.settings, auto: !p.settings.auto } }))}
+            style={settings.auto ? { borderColor: uni.glow } : undefined}
+          >
+            自适应
+          </button>
+        </div>
+      </div>
+
+      <div className="toasts">
+        {toasts.map((t) => (
+          <div className="toast" key={t.key} style={{ borderColor: UNI[CHAR_MAP[t.t].u].glow }}>
+            <Portrait id={t.t} className="art" />
+            <div>
+              <small>已收录 NEW</small>
+              {CHAR_MAP[t.t].zh}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {phase === 'intro' && (
+        <div className="overlay">
+          <div className="panel">
+            <div className="eyebrow">LEVEL {String(level.id).padStart(2, '0')} / {LEVELS.length}</div>
+            <h2>{level.zh}</h2>
+            <div className="sub">{level.en}</div>
+            <p>{level.blurb}</p>
+            <div className="found-row" style={{ marginTop: 0 }}>
+              {mechanics(level).length === 0 ? <span className="tag">经典规则</span> : mechanics(level).map((m) => <span className="tag" key={m}>{m}</span>)}
+              <span className="tag">限时 {fmt(run.totalTime)}</span>
+            </div>
+            <div className="row">
+              <button className="btn" onClick={onExit}>
+                返回
+              </button>
+              <button
+                className="btn primary"
+                onClick={() => {
+                  audio.unlock();
+                  lastMatch.current = 0;
+                  setPhase('play');
+                }}
+              >
+                开始
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {phase === 'pause' && (
+        <div className="overlay">
+          <div className="panel">
+            <div className="eyebrow">PAUSED</div>
+            <h2>{resume && run.pairsDone === resume.pairsDone && run.timeLeft === resume.timeLeft ? '继续上次的游戏' : '暂停'}</h2>
+            <p>画面被红幕遮住了。准备好之后，继续。</p>
+            <div className="row">
+              <button className="btn" onClick={onExit}>
+                保存并离开
+              </button>
+              <button
+                className="btn"
+                onClick={() => {
+                  discard.current = true;
+                  writeRun(null);
+                  onRetry();
+                }}
+              >
+                重新开始本关
+              </button>
+              <button
+                className="btn primary"
+                onClick={() => {
+                  audio.unlock();
+                  setPhase('play');
+                }}
+              >
+                继续
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {phase === 'won' && result && (
+        <div className="overlay">
+          <div className="panel">
+            <div className="eyebrow">COMPLETE</div>
+            <h2>过关</h2>
+            <div className="bigstar stars">
+              {[1, 2, 3].map((i) => (
+                <span key={i} className={i <= result.stars ? '' : 'off'}>
+                  ★
+                </span>
+              ))}
+            </div>
+            <p>
+              得分 <b style={{ color: '#ffd9a8', fontSize: '1.3em' }}>{result.score}</b>
+              <br />
+              <span style={{ fontSize: '.85em', opacity: 0.8 }}>
+                时间奖励 +{result.bonus} · 最高连击 ×{Math.min(run.maxCombo, 8)} · 失误 {run.mistakes} 次
+              </span>
+            </p>
+            {result.found.length > 0 && (
+              <>
+                <div className="eyebrow">本关新收录的角色</div>
+                <div className="found-row">
+                  {result.found.map((t) => (
+                    <div className="mini" key={t} style={{ borderColor: UNI[CHAR_MAP[t].u].color }} title={CHAR_MAP[t].zh}>
+                      <Portrait id={t} className="art" />
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+            <div className="row">
+              <button className="btn" onClick={onExit}>
+                关卡
+              </button>
+              <button className="btn" onClick={onRetry}>
+                再玩一次
+              </button>
+              {levelId < LEVELS.length ? (
+                <button className="btn primary" onClick={() => onNext(levelId + 1)}>
+                  下一关 →
+                </button>
+              ) : (
+                <button className="btn primary" onClick={onExit}>
+                  通关 · 返回
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      {phase === 'lost' && (
+        <div className="overlay">
+          <div className="panel">
+            <div className="eyebrow">TIME'S UP</div>
+            <h2>时间耗尽</h2>
+            <p>钟声停了。剩下 {run.pairsTotal - run.pairsDone} 对没有连上。<br />“我们都在梦里。”再试一次吧。</p>
+            <div className="row">
+              <button className="btn" onClick={onExit}>
+                关卡
+              </button>
+              <button className="btn primary" onClick={onRetry}>
+                再试一次
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,91 @@
+import type { UniverseId } from './data/characters';
+
+export type Gravity = 'none' | 'down' | 'up' | 'left' | 'right' | 'centerH' | 'centerV';
+export type Shape = 'rect' | 'diamond' | 'ring' | 'cross' | 'hourglass' | 'holes' | 'twin' | 'stairs' | 'frame';
+
+export interface Level {
+  id: number;
+  zh: string;
+  en: string;
+  blurb: string;
+  cols: number;
+  rows: number;
+  types: number;
+  pool: UniverseId[] | 'all';
+  theme: UniverseId;
+  spp: number; // 每一对牌的秒数预算
+  gravity: Gravity;
+  shape: Shape;
+  walls: boolean;
+  veil: boolean;
+  drift: number; // 0 = 关闭
+  blackout: number; // 0 = 关闭
+  hints: number;
+  shuffles: number;
+  coffee: number;
+}
+
+type Opt = Partial<Pick<Level, 'walls' | 'veil' | 'drift' | 'blackout' | 'hints' | 'shuffles' | 'coffee'>>;
+
+const L = (
+  id: number,
+  zh: string,
+  en: string,
+  blurb: string,
+  cols: number,
+  rows: number,
+  types: number,
+  pool: UniverseId[] | 'all',
+  theme: UniverseId,
+  spp: number,
+  gravity: Gravity,
+  shape: Shape,
+  o: Opt = {},
+): Level => ({
+  id,
+  zh,
+  en,
+  blurb,
+  cols,
+  rows,
+  types,
+  pool,
+  theme,
+  spp,
+  gravity,
+  shape,
+  walls: !!o.walls,
+  veil: !!o.veil,
+  drift: o.drift ?? 0,
+  blackout: o.blackout ?? 0,
+  hints: o.hints ?? 3,
+  shuffles: o.shuffles ?? 2,
+  coffee: o.coffee ?? 1,
+});
+
+export const LEVELS: Level[] = [
+  L(1, '双峰镇的清晨', 'Good Morning, Twin Peaks', '热身：两张相同的面孔，最多拐两个弯就能相连。', 6, 4, 6, ['tp'], 'tp', 11, 'none', 'rect', { hints: 5, shuffles: 3, coffee: 2 }),
+  L(2, '猫头鹰洞穴', 'The Owls Are Not What They Seem', '更多面孔，更多线索。', 8, 5, 10, ['tp'], 'tp', 9.5, 'none', 'rect', { hints: 4, shuffles: 3, coffee: 2 }),
+  L(3, '红房间', 'The Red Room', '消除之后，其余的牌会向下坠落。', 8, 6, 12, ['tp'], 'tp', 9, 'down', 'rect', { hints: 4 }),
+  L(4, '蓝丝绒', 'Blue Velvet', '菱形舞台，边缘的牌先露面。', 9, 7, 12, ['bv', 'tp'], 'bv', 8.5, 'none', 'diamond'),
+  L(5, '公路尽头', 'Lost Highway', '黄线延伸向黑暗，牌向左滑去。', 10, 6, 14, ['lh', 'eh'], 'lh', 8, 'left', 'rect'),
+  L(6, '沉默俱乐部', 'Club Silencio', '中央是一片虚空——也是你的捷径。', 10, 7, 14, ['md'], 'md', 7.8, 'none', 'ring'),
+  L(7, '天堂里一切都好', 'In Heaven, Everything Is Fine', '牌向上漂浮，像蒸汽一样。', 10, 6, 15, ['eh', 'em'], 'eh', 7.4, 'up', 'rect'),
+  L(8, '松林迷雾', 'Fog Over the Pines', '被红幕遮住的牌，要等四周空出来才会现身。', 10, 6, 14, ['tp'], 'tp', 7.4, 'none', 'rect', { veil: true }),
+  L(9, '我心狂野', 'Wild at Heart', '十字形的公路，左右两侧向中央合拢。', 11, 7, 16, ['wh', 'lh', 'bv'], 'wh', 7, 'centerH', 'cross'),
+  L(10, '象人', 'The Elephant Man', '立柱挡住了去路，牌向下坠落。', 10, 7, 18, ['em', 'eh', 'ss'], 'em', 6.8, 'down', 'rect', { walls: true }),
+  L(11, '沙丘', 'Dune', '沙漏形的星球，上下两半向中线合拢。', 11, 7, 20, ['du'], 'du', 6.4, 'centerV', 'hourglass'),
+  L(12, '停电', 'Power Failure', '灯会突然熄灭一阵——记住牌的位置。', 10, 6, 15, ['ss', 'tp', 'bv'], 'ss', 7.4, 'none', 'rect', { blackout: 20 }),
+  L(13, '分身', 'Doppelgänger', '每隔一会儿，两张牌就会偷偷换位。', 10, 7, 18, ['tp'], 'tp', 6.8, 'none', 'rect', { drift: 24 }),
+  L(14, '内陆帝国', 'Inland Empire', '窗洞般的棋盘，牌向右堆叠。', 11, 7, 20, ['ie', 'md'], 'ie', 6.4, 'right', 'holes'),
+  L(15, '穆赫兰道', 'Mulholland Drive', '迷雾与坠落交织：记住你看到过什么。', 12, 7, 22, ['md', 'bv'], 'md', 6.1, 'down', 'rect', { veil: true }),
+  L(16, '黑暗之屋', 'The Black Lodge', '一分为二的世界，牌向中央合拢，又被悄悄调换。', 12, 7, 22, ['tp'], 'tp', 6, 'centerH', 'twin', { drift: 22 }),
+  L(17, '与火同行', 'Fire Walk With Me', '立柱林立，牌向左奔去。', 12, 8, 24, ['tp', 'bv', 'wh'], 'wh', 5.7, 'left', 'rect', { walls: true }),
+  L(18, '工业交响曲', 'Industrial Symphony No. 1', '灯在熄灭，牌在下落，工厂不会停。', 12, 8, 24, ['eh', 'lh', 'em'], 'eh', 5.5, 'down', 'frame', { blackout: 17 }),
+  L(19, '第八章', 'Part Eight', '迷雾、合拢与立柱，来自另一个时代。', 12, 8, 26, 'all', 'tp', 5.3, 'centerV', 'rect', { veil: true, walls: true }),
+  L(20, '红幕之后', 'Behind the Curtain', '阶梯状的棋盘，向上漂浮，闪烁与换位交替出现。', 13, 8, 28, 'all', 'md', 5.1, 'up', 'stairs', { drift: 20, blackout: 24 }),
+  L(21, '朱迪', 'Judy', '迷雾、立柱与向中央聚拢。', 13, 8, 28, 'all', 'bv', 5, 'centerH', 'rect', { veil: true, walls: true, hints: 2 }),
+  L(22, '梦中之梦', 'Dream Within a Dream', '换位与停电同时发生。', 14, 8, 30, 'all', 'ie', 4.8, 'down', 'holes', { drift: 18, blackout: 20, hints: 2 }),
+  L(23, '无尽的循环', 'The Great Circle', '所有的机制，轮番登场。', 14, 8, 32, 'all', 'du', 4.6, 'left', 'diamond', { veil: true, walls: true, drift: 18, hints: 2 }),
+  L(24, '现在是什么年份？', 'What Year Is This?', '终极考验：一切规则同时生效。', 14, 8, 34, 'all', 'tp', 4.3, 'centerV', 'rect', { veil: true, walls: true, drift: 15, blackout: 18, hints: 2, shuffles: 2, coffee: 1 }),
+];
