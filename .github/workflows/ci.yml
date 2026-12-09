@@ -27,3 +27,6 @@ jobs:
 
       - name: 生产构建
         run: npm run build
+
+      - name: 脚本静态检查（shellcheck）
+        run: shellcheck -x scripts/*.sh

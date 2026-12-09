@@ -17,9 +17,10 @@
 5. [离线使用](#离线使用)
 6. [桌面端（Tauri）](#桌面端tauri)
    - [移动端（Android / iOS）](#移动端android--ios)
-7. [测试](#测试)
-8. [项目结构](#项目结构)
-9. [技术栈](#技术栈)
+7. [调试脚本（一键）](#调试脚本一键)
+8. [测试](#测试)
+9. [项目结构](#项目结构)
+10. [技术栈](#技术栈)
 
 ---
 
@@ -240,6 +241,20 @@ npx tauri ios build --open   # 打开 Xcode 工程
 > 说明：CI 中的 iOS 任务只做**模拟器编译检查**（不签名），因为真机签名需要你本人的 Apple ID，不应放入仓库或 CI。真机上的表现（例如 iOS 的音频播放）无法在开发环境中自动验证，需要你亲自试玩。
 
 ---
+
+## 调试脚本（一键）
+
+`scripts/` 下提供了一组一键调试脚本，完整说明见 [scripts/README.md](scripts/README.md)。常用命令：
+
+```bash
+npm run doctor       # 环境体检（缺什么、怎么装）
+npm run setup        # 安装依赖、添加 Rust 目标、生成移动端工程
+npm run dev:web      # 网页端热更新调试
+npm run dev:web:prod # 生产构建预览（验证离线）
+npm run check        # 提交前的一键检查（与 CI 相同）
+npm run build:apk    # 构建 Android 调试版 APK → release/android/
+npm run dev:ios      # iOS 调试（仅 macOS）
+```
 
 ## 测试
 

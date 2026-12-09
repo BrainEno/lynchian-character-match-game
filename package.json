@@ -12,7 +12,19 @@
     "icon": "node scripts/make-icon.mjs public/icon-512.png 512",
     "tauri": "tauri",
     "desktop:dev": "tauri dev",
-    "desktop:build": "tauri build"
+    "desktop:build": "tauri build",
+    "doctor": "bash scripts/doctor.sh all",
+    "setup": "bash scripts/setup.sh --all",
+    "check": "bash scripts/check_all.sh",
+    "test:watch": "bash scripts/test.sh --watch",
+    "dev:web": "bash scripts/dev_web.sh",
+    "dev:web:prod": "bash scripts/dev_web.sh --prod",
+    "dev:android": "bash scripts/dev_android.sh",
+    "build:apk": "bash scripts/build_android_apk.sh",
+    "install:apk": "bash scripts/dev_android.sh --install",
+    "dev:ios": "bash scripts/dev_ios.sh",
+    "build:ios": "bash scripts/build_ios.sh",
+    "clean": "bash scripts/clean.sh"
   },
   "dependencies": {
     "clsx": "2.1.1",
