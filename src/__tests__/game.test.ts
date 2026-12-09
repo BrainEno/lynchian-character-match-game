@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { replay } from './helpers';
 import { LEVELS } from '../levels';
 import { CHAR_MAP } from '../data/characters';
 import {
   BANK_CAP,
   EMPTY_BANK,
-  applyGravity,
   allMoves,
   buildGrid,
   buildGridWithOrder,
@@ -16,12 +16,10 @@ import {
   guestUniverses,
   layout,
   newRun,
-  reveal,
   shuffleGrid,
   solveBoard,
   timeRefund,
   type Grid,
-  type Pt,
 } from '../game';
 
 const typeCounts = (g: Grid) => {
@@ -29,30 +27,6 @@ const typeCounts = (g: Grid) => {
   g.forEach((row) => row.forEach((c) => c && !c.wall && m.set(c.t, (m.get(c.t) ?? 0) + 1)));
   return m;
 };
-
-/** 回放一条消除序列（按牌 id），逐步检查：两张牌存在、同类型、可连通、未被红幕遮挡 */
-function replay(start: Grid, gravity: Parameters<typeof applyGravity>[1], order: [number, number][]) {
-  let g = start;
-  for (const [ida, idb] of order) {
-    const find = (id: number): Pt | null => {
-      for (let r = 0; r < g.length; r++) for (let c = 0; c < g[r].length; c++) if (g[r][c]?.id === id) return [r, c];
-      return null;
-    };
-    const pa = find(ida);
-    const pb = find(idb);
-    expect(pa && pb).toBeTruthy();
-    const A = g[pa![0]][pa![1]]!;
-    const B = g[pb![0]][pb![1]]!;
-    expect(A.t).toBe(B.t);
-    expect(A.veil || B.veil).toBe(false);
-    expect(findPath(g, pa!, pb!)).not.toBeNull();
-    const h = g.map((r) => r.slice());
-    h[pa![0]][pa![1]] = null;
-    h[pb![0]][pb![1]] = null;
-    g = reveal(applyGravity(h, gravity));
-  }
-  expect(countTiles(g)).toBe(0);
-}
 
 describe('寻路', () => {
   it('两拐以内可连，三拐不可连', () => {
