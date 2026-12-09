@@ -4,6 +4,7 @@
 
 - 🌐 **网页端**：可在浏览器中游玩，首次联网访问后即可**完全离线**使用（可“添加到主屏幕”像应用一样打开）。
 - 🖥️ **桌面端**：基于 [Tauri 2](https://tauri.app) 打包，Windows / macOS / Linux 安装包，**无需网络**。
+- 📱 **移动端**：同一套 Tauri 工程，可构建 Android 调试版 APK，以及可在自己 iPhone 上侧载的 iOS 版本，**完全离线**，并针对竖屏手机做了适配（安全区、触屏角色名、棋盘尺寸）。
 
 ---
 
@@ -15,6 +16,7 @@
 4. [本地运行（网页端）](#本地运行网页端)
 5. [离线使用](#离线使用)
 6. [桌面端（Tauri）](#桌面端tauri)
+   - [移动端（Android / iOS）](#移动端android--ios)
 7. [测试](#测试)
 8. [项目结构](#项目结构)
 9. [技术栈](#技术栈)
@@ -165,11 +167,77 @@ src-tauri/
 ├── Cargo.toml              Rust 依赖（tauri 2）
 ├── tauri.conf.json         窗口、打包、图标配置（frontendDist 指向 ../dist）
 ├── capabilities/default.json   权限（仅核心 API，无网络与文件插件）
-├── src/main.rs             入口
+├── src/lib.rs              共享入口（桌面端与移动端，移动端以 mobile_entry_point 启动）
+├── src/main.rs             桌面端可执行文件入口，调用 lib.rs
 └── icons/                  由 `npx tauri icon` 从 app-icon.png 生成
 ```
 
 > 注意：如果只想在网页上玩，不需要安装 Rust，直接使用 `npm run dev` 或 `npm run build` 即可。
+
+---
+
+## 移动端（Android / iOS）
+
+移动端与桌面端共用 `src-tauri/` 工程与同一份前端。本项目**不上架应用商店**，只提供侧载安装的方式，供自己在手机上游玩。
+
+### 手机端的适配
+
+- **安全区**：使用 `viewport-fit=cover`，界面用 `env(safe-area-inset-*)` 避开刘海、灵动岛与 Home 指示条。
+- **视口高度**：使用 `dvh`，Safari 地址栏收起或展开时布局不跳动。
+- **棋盘尺寸**：竖屏手机上自适应卡片的下限为 18px，14 列的关卡也能完整放进屏幕（旧版本会超出屏幕边缘）。卡片仍然较小，请尽量放大手指点击。
+- **触屏角色名**：触屏没有悬停，按下一张牌会短暂显示它的角色名（约 1.8 秒）。鼠标悬停的行为不变。
+- **悬停效果**：卡片放大等悬停效果只在支持悬停的设备上启用，避免点击后残留。
+- **触控目标**：在触控设备上，按钮的最小点击区域为 44 × 44 CSS 像素。
+- **离线**：移动端内置前端资源，不注册 Service Worker，也不需要网络。存档保存在 WebView 的本地存储中。
+
+### Android：调试版 APK
+
+调试版 APK 使用 Android 调试证书签名，可以直接侧载到手机上（需要在手机设置中允许“安装未知来源应用”）。
+
+前置条件：
+
+- Rust（stable），并添加 Android 目标：`rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android`
+- JDK 17（Android Studio 自带的 JBR 即可），以及 Android SDK（Platform、Build-Tools、Command-line Tools）和 NDK（Side by side）
+- 环境变量 `ANDROID_HOME`、`NDK_HOME`（指向 NDK 目录）
+
+```bash
+npm ci
+npx tauri android init                    # 首次生成 src-tauri/gen/android
+npx tauri android build --debug --apk     # 生成调试版 APK
+```
+
+APK 位于 `src-tauri/gen/android/app/build/outputs/apk/` 下的 `debug` 目录中。
+
+也可以直接在 GitHub 的 Actions 页面运行 **移动端构建**（`mobile.yml`），在 `red-room-link-debug-apk` 中下载 APK。
+
+### iOS：个人 Apple ID 侧载（7 天有效）
+
+没有 Apple Developer 付费账号时，可以使用**免费的个人 Apple ID**，通过 Xcode 把应用安装到**自己的** iPhone 上。注意：
+
+- 通过免费账号签名的应用**7 天后失效**，到期后需要在 Mac 上重新用 Xcode 安装一次。是否能保留到期前的本地存档，取决于 iOS 的行为，未经验证；建议不要依赖它。
+- 免费账号同一台设备上同时侧载的应用数量有限。
+- 本项目不做 App Store 或 TestFlight 分发。
+
+前置条件（必须在 **macOS** 上完成，并安装 Xcode）：
+
+- Rust（stable），并添加 iOS 目标：`rustup target add aarch64-apple-ios aarch64-apple-ios-sim`
+- CocoaPods：`brew install cocoapods`
+- 在 Xcode 的 Settings → Accounts 中登录你的 Apple ID
+
+```bash
+npm ci
+npx tauri ios init        # 首次生成 src-tauri/gen/apple
+npx tauri ios build --open   # 打开 Xcode 工程
+```
+
+在 Xcode 中：
+
+1. 选中 App 目标 → **Signing & Capabilities**，勾选 *Automatically manage signing*，Team 选择你的 **Personal Team**。
+2. 如果提示 Bundle Identifier 已被占用，把它改成你自己的唯一值（例如 `io.github.你的名字.redroomlink`）。
+3. iPhone 上开启**开发者模式**（设置 → 隐私与安全性 → 开发者模式），用数据线连接 Mac 并信任这台电脑。
+4. 在顶部选择你的 iPhone 作为运行目标，点击 **Run**。
+
+> 说明：CI 中的 iOS 任务只做**模拟器编译检查**（不签名），因为真机签名需要你本人的 Apple ID，不应放入仓库或 CI。真机上的表现（例如 iOS 的音频播放）无法在开发环境中自动验证，需要你亲自试玩。
 
 ---
 
@@ -205,7 +273,7 @@ public/
 ├── sw.js            离线缓存（Service Worker）
 ├── manifest.webmanifest
 └── icon-*.png, icon.svg
-src-tauri/           桌面端（Tauri 2）
+src-tauri/           桌面端与移动端（Tauri 2）
 scripts/make-icon.mjs  图标生成脚本
 ```
 

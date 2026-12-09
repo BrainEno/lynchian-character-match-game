@@ -1,0 +1,153 @@
+name: 移动端构建
+
+# 手动运行（workflow_dispatch）或修改了前端 / Tauri 代码的 Pull Request 时运行。
+# - Android：在 Linux 上构建调试版 APK（不签名，使用 Android 调试证书，可直接侧载安装）。
+# - iOS：在 macOS 上编译模拟器版本（不签名）。真机安装需要你本人的 Apple ID，在自己的 Mac 上通过 Xcode 完成，见 README。
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src/**"
+      - "index.html"
+      - "src-tauri/**"
+      - ".github/workflows/mobile.yml"
+      - "package*.json"
+
+jobs:
+  desktop-check:
+    name: 桌面端 Rust 编译检查（不发布）
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Linux 依赖（Tauri / WebKitGTK）
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri
+
+      - run: npm ci
+
+      - name: 生成前端产物（generate_context 需要 dist/）
+        run: npm run build
+
+      - name: cargo check（桌面端入口与共享 lib）
+        run: cargo check --manifest-path src-tauri/Cargo.toml
+
+  android:
+    name: Android 调试 APK
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: 安装 NDK 与 SDK 组件（使用 runner 预装的 Android SDK）
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then echo "未找到 sdkmanager：$SDKMANAGER"; ls "$SDK"; exit 1; fi
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$SDK/ndk/27.0.12077973" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: 生成 Android 工程
+        run: npx tauri android init
+
+      - name: 构建调试 APK
+        run: npx tauri android build --debug --apk
+
+      - name: 找到 APK
+        id: apk
+        run: |
+          apk=$(find src-tauri/gen/android -name "*.apk" -path "*debug*" | head -n 1)
+          echo "path=$apk" >> "$GITHUB_OUTPUT"
+          echo "$apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: red-room-link-debug-apk
+          path: ${{ steps.apk.outputs.path }}
+
+  ios:
+    name: iOS 模拟器编译检查
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: 安装 CocoaPods
+        run: brew install cocoapods
+
+      - name: 生成 iOS 工程
+        run: npx tauri ios init
+
+      - name: 记录生成的工程结构（用于排查）
+        if: always()
+        run: |
+          mkdir -p ios-diag
+          find src-tauri/gen/apple -maxdepth 3 | head -200 > ios-diag/tree.txt || true
+          while IFS= read -r line; do echo "::notice::tree: $line"; done < ios-diag/tree.txt | head -40
+
+      - name: 编译到 iOS 模拟器（不签名）
+        run: |
+          # Xcode 的 "Build Rust Code" 构建阶段需要 tauri ios build 在运行（读取 cli-options-server.json），
+          # 因此必须通过 tauri 命令驱动构建，而不能直接调用 xcodebuild。
+          set +e
+          npx tauri ios build --debug --target aarch64-sim > ios-diag/tauri-build.log 2>&1
+          rc=$?
+          grep -E "error|Error|fatal|failed|FAILED" ios-diag/tauri-build.log | head -25 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
+          tail -12 ios-diag/tauri-build.log | while IFS= read -r line; do echo "::notice::tail: ${line:0:900}"; done
+          exit $rc
+
+      - name: 上传排查日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-diagnostics
+          path: ios-diag/
+          if-no-files-found: ignore

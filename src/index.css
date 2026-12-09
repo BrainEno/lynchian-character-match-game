@@ -18,12 +18,20 @@ body {
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
   user-select: none;
+  /* 移动端：长按不弹系统菜单（角色名的触屏显示依赖按下事件），点按不产生灰色高亮 */
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
-button { font-family: inherit; color: inherit; cursor: pointer; }
+button { font-family: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
 
-.app { position: relative; height: 100%; overflow: hidden; }
-.screen { position: absolute; inset: 0; display: flex; flex-direction: column; }
+/* dvh 是“动态视口高度”：iOS Safari 地址栏收起/展开时仍然正确；旧内核不认识 dvh 时回退到 100% */
+.app { position: relative; height: 100%; height: 100dvh; overflow: hidden; }
+/* 安全区：刘海、灵动岛、Home 指示条与横屏圆角不遮挡内容；背景仍然铺满全屏 */
+.screen {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
 
 /* ---------- 全局胶片质感 ---------- */
 .fx-grain { position: fixed; inset: 0; pointer-events: none; z-index: 90; opacity: .2; mix-blend-mode: overlay; background-size: 160px; animation: grainmove .6s steps(4) infinite; }
@@ -60,7 +68,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--glow); outl
   transition: all .18s;
   text-shadow: 0 0 6px rgba(0,0,0,.8);
 }
-.btn:hover:not(:disabled) { border-color: var(--glow); box-shadow: 0 0 18px -2px var(--glow), inset 0 0 12px rgba(255,90,90,.15); color: #fff; }
+@media (hover: hover) {
+  .btn:hover:not(:disabled) { border-color: var(--glow); box-shadow: 0 0 18px -2px var(--glow), inset 0 0 12px rgba(255,90,90,.15); color: #fff; }
+}
 .btn:disabled { opacity: .38; cursor: not-allowed; }
 .btn.primary { background: linear-gradient(#a3121d, #5e0810); border-color: #ff6a5a; }
 .btn.sm { padding: .38rem .8rem; font-size: .8rem; letter-spacing: .12em; }
@@ -103,7 +113,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--glow); outl
   background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 35%, #060406), #060406 70%);
   transition: transform .2s, box-shadow .2s; overflow: hidden;
 }
-.lv-card:hover:not(.locked) { transform: translateY(-3px) rotate(-.4deg); box-shadow: 0 0 26px -4px var(--glow); }
+@media (hover: hover) {
+  .lv-card:hover:not(.locked) { transform: translateY(-3px) rotate(-.4deg); box-shadow: 0 0 26px -4px var(--glow); }
+}
 .lv-card .no { position: absolute; right: 10px; top: -6px; font-size: 3.4rem; font-weight: 900; color: rgba(255,255,255,.08); }
 .lv-card h3 { margin: 0 0 2px; font-size: 1.05rem; letter-spacing: .12em; }
 .lv-card .en { font-size: .68rem; letter-spacing: .08em; color: #cdb9a6; font-style: italic; }
@@ -146,7 +158,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--glow); outl
 @keyframes tilein { from { opacity: 0 } to { opacity: 1 } }
 .tile .art { width: 100%; height: 100%; display: block; transition: opacity .5s, filter .5s; }
 .tile::after { content: ""; position: absolute; inset: 0; background: linear-gradient(135deg, rgba(255,255,255,.14), transparent 35%); pointer-events: none; }
-.tile:hover { scale: 1.025; z-index: 3; box-shadow: 0 0 12px var(--glow), 0 2px 0 #000; }
+/* 悬停放大只在支持悬停的设备（鼠标、触控板）上启用；触屏点按后 :hover 会残留，不能用于触屏 */
+@media (hover: hover) {
+  .tile:hover { scale: 1.025; z-index: 3; box-shadow: 0 0 12px var(--glow), 0 2px 0 #000; }
+}
 .tile.sel { border-color: #fff; z-index: 4; scale: 1.05; animation: selpulse 1s infinite; }
 @keyframes selpulse { 0%, 100% { box-shadow: 0 0 0 2px var(--glow), 0 0 18px var(--glow); } 50% { box-shadow: 0 0 0 3px #fff, 0 0 34px var(--glow); } }
 .tile.hint { z-index: 4; animation: hintglow .6s infinite alternate; border-color: #ffd24a; }
@@ -164,7 +179,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--glow); outl
 .veil-face::after { content: ""; position: absolute; left: 50%; top: 50%; width: 10%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: #ff3a2a; animation: eyeblink 3s infinite; }
 @keyframes eyeblink { 0%, 90%, 100% { transform: scaleY(1) } 94% { transform: scaleY(.1) } }
 .board.dark .tile .art { opacity: .035; filter: brightness(.2); }
-.board.dark .tile:hover .art, .board.dark .tile.sel .art { opacity: .55; }
+.board.dark .tile.sel .art { opacity: .55; }
+@media (hover: hover) { .board.dark .tile:hover .art { opacity: .55; } }
 .board.flicker .tile .art { animation: flickart .14s infinite; }
 @keyframes flickart { 0% { opacity: 1 } 50% { opacity: .12 } 100% { opacity: .8 } }
 .wall {
@@ -237,7 +253,9 @@ input[type=range] { accent-color: var(--glow); width: 120px; }
 .gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 16px; max-width: 1200px; margin: 0 auto; }
 .gal-card { position: relative; padding: 0; text-align: center; background: none; border: none; }
 .gal-card .frame { position: relative; aspect-ratio: 5/6; border: 3px solid var(--c); border-radius: 6px; overflow: hidden; background: #000; box-shadow: 0 6px 18px -6px #000, 0 0 0 1px #000; transition: transform .2s, box-shadow .2s; }
-.gal-card:hover .frame { transform: translateY(-4px) rotate(-1deg); box-shadow: 0 0 26px -2px var(--c); }
+@media (hover: hover) {
+  .gal-card:hover .frame { transform: translateY(-4px) rotate(-1deg); box-shadow: 0 0 26px -2px var(--c); }
+}
 .gal-card .art { width: 100%; height: 100%; display: block; }
 .gal-card.locked .art { filter: brightness(0) contrast(2); opacity: .8; }
 .gal-card.locked .frame::after { content: "?"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 2.6rem; color: var(--c); text-shadow: 0 0 14px var(--c); opacity: .85; animation: lowpulse 1.4s infinite alternate; }
@@ -260,7 +278,22 @@ input[type=range] { accent-color: var(--glow); width: 120px; }
 @media (max-width: 640px) {
   .hud .lvname { font-size: .85rem; letter-spacing: .1em; }
   .panel { padding: 22px 14px; }
-  .dock .hovername { display: none; }
+  .dock .hovername { width: 100%; max-width: 100%; }
+}
+/* 触控设备：按钮与可点击元素的命中区域不小于 44×44 CSS 像素（Apple HIG / Material 的最小建议） */
+@media (pointer: coarse) {
+  .btn { min-height: 44px; min-width: 44px; }
+  .btn.sm { min-height: 44px; }
+  .close { min-width: 44px; min-height: 44px; }
+  input[type=range] { height: 32px; }
+}
+/* 竖屏手机：HUD 与底部操作栏的按钮更紧凑，给棋盘留出高度 */
+@media (max-width: 640px) and (orientation: portrait) {
+  .hud { gap: 8px; padding: 6px 10px 2px; }
+  .hud .stat { font-size: .82rem; }
+  .hud .stat b { font-size: 1rem; }
+  .dock { gap: 8px; padding: 6px 10px 10px; }
+  .dock .sizer { width: 100%; justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fx-grain, .fx-flicker, .floater, .title-h { animation: none; }
