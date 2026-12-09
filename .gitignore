@@ -3,3 +3,6 @@ dist/
 .env
 .env.*
 !.env.example
+# Tauri (Rust) 构建产物
+src-tauri/target/
+src-tauri/gen/

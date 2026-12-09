@@ -137,10 +137,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--glow); outl
 .board.hide { filter: blur(14px) brightness(.45); pointer-events: none; }
 .tile {
   position: absolute; left: 0; top: 0; padding: 0; border: 2px solid var(--accent); border-radius: 7px; overflow: hidden; background: #000;
-  transition: transform .4s cubic-bezier(.3, 1.25, .5, 1), box-shadow .15s, scale .12s;
+  /* 位置通过 left/top 过渡；悬停/选中只使用 scale，并围绕卡片中心缩放，不会产生位移 */
+  transform-origin: 50% 50%;
+  transition: left .4s cubic-bezier(.3, 1.25, .5, 1), top .4s cubic-bezier(.3, 1.25, .5, 1), box-shadow .15s, scale .12s;
   box-shadow: 0 2px 0 #000, 0 0 0 1px #000, inset 0 0 0 1px rgba(255,255,255,.08);
   animation: tilein .5s both;
-  will-change: transform;
 }
 @keyframes tilein { from { opacity: 0 } to { opacity: 1 } }
 .tile .art { width: 100%; height: 100%; display: block; transition: opacity .5s, filter .5s; }
@@ -167,7 +168,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--glow); outl
 .board.flicker .tile .art { animation: flickart .14s infinite; }
 @keyframes flickart { 0% { opacity: 1 } 50% { opacity: .12 } 100% { opacity: .8 } }
 .wall {
-  position: absolute; left: 0; top: 0; border-radius: 7px; border: 2px solid #000; overflow: hidden;
+  position: absolute; left: 0; top: 0; border-radius: 7px; border: 2px solid #000; overflow: hidden; transition: left .4s, top .4s;
   background:
     linear-gradient(135deg, #0a0a0c 25%, transparent 25%) -10px 0 / 20px 20px,
     linear-gradient(225deg, #0a0a0c 25%, transparent 25%) -10px 0 / 20px 20px,
@@ -189,7 +190,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--glow); outl
 
 .dock { position: relative; z-index: 6; display: flex; align-items: center; gap: 10px; padding: 8px 16px 12px; flex-wrap: wrap; justify-content: center; background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.85)); }
 .dock .sizer { display: flex; align-items: center; gap: 8px; font-size: .8rem; letter-spacing: .1em; color: #d8c8b4; }
-.dock .hovername { min-width: 190px; text-align: center; font-size: .9rem; letter-spacing: .12em; color: #ffe0c8; height: 1.4em; }
+.dock .hovername { flex: none; width: 240px; max-width: 240px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: center; font-size: .9rem; letter-spacing: .12em; color: #ffe0c8; height: 1.4em; }
 input[type=range] { accent-color: var(--glow); width: 120px; }
 
 .notice { position: absolute; left: 50%; top: 14%; translate: -50% 0; z-index: 30; padding: 8px 18px; background: rgba(0,0,0,.82); border: 1px solid var(--glow); letter-spacing: .15em; font-size: .9rem; box-shadow: 0 0 24px -4px var(--glow); animation: pop .3s; pointer-events: none; text-align: center; }
@@ -263,4 +264,15 @@ input[type=range] { accent-color: var(--glow); width: 120px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fx-grain, .fx-flicker, .floater, .title-h { animation: none; }
+}
+
+/* ---------- 关卡说明标签 ---------- */
+.tag.guest { border-color: #c8a0ff; color: #e6d6ff; box-shadow: 0 0 10px -4px #c8a0ff; }
+.tag.bank { border-color: #ffd24a; color: #ffe9a8; }
+.panel .rules { display: block; margin-top: 4px; color: #bfa995; letter-spacing: .06em; font-size: .78rem; line-height: 1.6; }
+.carry-note { margin-top: 10px; font-size: .82rem; letter-spacing: .08em; color: #ffe9a8; }
+
+/* ---------- 减少动效偏好 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .tile, .wall { transition: none; }
 }

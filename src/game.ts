@@ -1,4 +1,4 @@
-import { CHARACTERS } from './data/characters';
+import { CHARACTERS, CHAR_MAP, type UniverseId } from './data/characters';
 import type { Gravity, Level, Shape } from './levels';
 
 export interface Tile {
@@ -10,6 +10,22 @@ export interface Tile {
 export type Cell = Tile | null;
 export type Grid = Cell[][];
 export type Pt = [number, number];
+
+/* ------------------------------ 规则常量 ------------------------------ */
+/** 连击上限：计分倍率、结算显示统一使用此值 */
+export const COMBO_CAP = 8;
+/** 每次错误连接扣除的秒数 */
+export const MISTAKE_PENALTY = 1;
+/** 每件道具最多结转到下一关的数量 */
+export const BANK_CAP = 2;
+/** 构造解时的重试次数、节点预算，以及每个节点采样的候选配对数 */
+const CONSTRUCT_ATTEMPTS = 8;
+const CONSTRUCT_BUDGET = 2500;
+const CONSTRUCT_BRANCH = 10;
+/** 提示使用的求解器预算（需要快速响应） */
+const HINT_BUDGET = 1500;
+const HINT_CANDIDATES = 4;
+const HINT_SAMPLE = 16;
 
 let uid = 1;
 export const nextId = () => uid++;
@@ -73,6 +89,14 @@ export function layout(level: Level) {
 
 export const levelTime = (level: Level) => Math.round((layout(level).tiles.length / 2) * level.spp);
 
+/**
+ * 一次配对带来的时间回补（秒）。
+ * 连击越高回补越多，但上限取决于关卡的每对时间预算，避免后段靠连击把时间“刷”回来。
+ */
+export function timeRefund(level: Level, combo: number): number {
+  return Math.min(1 + Math.min(combo, 6) * 0.5, level.spp * 0.7);
+}
+
 /* ------------------------------ 寻路 ------------------------------ */
 const DIRS = [
   [1, 0],
@@ -125,6 +149,29 @@ export function findPath(g: Grid, a: Pt, b: Pt): Pt[] | null {
     }
   }
   return null;
+}
+
+/** 所有当前可以连通的配对（不含红幕中的牌） */
+export function allMoves(g: Grid): [Pt, Pt][] {
+  const groups = new Map<string, Pt[]>();
+  g.forEach((row, r) =>
+    row.forEach((c, cc) => {
+      if (c && !c.wall && !c.veil) {
+        const arr = groups.get(c.t);
+        if (arr) arr.push([r, cc]);
+        else groups.set(c.t, [[r, cc]]);
+      }
+    }),
+  );
+  const out: [Pt, Pt][] = [];
+  for (const pts of groups.values()) {
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        if (findPath(g, pts[i], pts[j])) out.push([pts[i], pts[j]]);
+      }
+    }
+  }
+  return out;
 }
 
 export function findMove(g: Grid): { a: Pt; b: Pt; path: Pt[] } | null {
@@ -214,10 +261,156 @@ export function reveal(grid: Grid): Grid {
   return changed ? g : grid;
 }
 
+/* ------------------------------ 可解性求解 ------------------------------ */
+export type Solve = 'win' | 'dead' | 'unknown';
+
+/** 执行一步消除：移除两张牌 → 重力 → 揭开红幕 */
+export function applyMove(g: Grid, a: Pt, b: Pt, gravity: Gravity): Grid {
+  const h = g.map((r) => r.slice());
+  h[a[0]][a[1]] = null;
+  h[b[0]][b[1]] = null;
+  return reveal(applyGravity(h, gravity));
+}
+
+const keyOf = (g: Grid) =>
+  g.map((row) => row.map((c) => (c ? (c.wall ? '#' : (c.veil ? '?' : '') + c.t) : '.')).join(',')).join(';');
+
+/**
+ * 带记忆的深度优先搜索，判断棋盘能否被完全清空（不借助洗牌）。
+ * - win：找到了一条完整的消除序列
+ * - dead：穷尽搜索后证明无解
+ * - unknown：超出节点预算，无法下结论
+ */
+export function solveBoard(start: Grid, gravity: Gravity, budget: number): Solve {
+  const seen = new Set<string>();
+  let nodes = 0;
+  let exhausted = false;
+  const dfs = (g: Grid): boolean => {
+    if (countTiles(g) === 0) return true;
+    if (++nodes > budget) {
+      exhausted = true;
+      return false;
+    }
+    const k = keyOf(g);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    for (const [a, b] of allMoves(g)) {
+      if (dfs(applyMove(g, a, b, gravity))) return true;
+      if (exhausted) return false;
+    }
+    return false;
+  };
+  if (dfs(start)) return 'win';
+  return exhausted ? 'unknown' : 'dead';
+}
+
+/**
+ * 智能提示：优先给出“走完之后棋盘仍然可解”的一对；
+ * 若无法找到，则退而选择走完之后剩余可连对数最多的一对。
+ */
+export function findHint(g: Grid, gravity: Gravity): { a: Pt; b: Pt } | null {
+  const all = allMoves(g);
+  if (all.length === 0) return null;
+  // 候选过多时随机抽样，控制计算量（每个候选都要重新统计剩余可连对数）
+  const moves = all.length > HINT_SAMPLE ? shuffleArr(all).slice(0, HINT_SAMPLE) : all;
+  const scored = moves.map(([a, b]) => {
+    const h = applyMove(g, a, b, gravity);
+    return { a, b, h, mob: allMoves(h).length };
+  });
+  scored.sort((x, y) => y.mob - x.mob);
+  for (const s of scored.slice(0, HINT_CANDIDATES)) {
+    if (solveBoard(s.h, gravity, HINT_BUDGET) === 'win') return { a: s.a, b: s.b };
+  }
+  return { a: scored[0].a, b: scored[0].b };
+}
+
+/* ------------------------------ 构造解 ------------------------------ */
+/**
+ * 从当前棋盘出发，随机地一步步消除可连通的配对，直到清空。
+ * 返回按消除顺序排列的「牌 id 配对」，它本身就是一条合法解。
+ * 由于配对按牌对象的 id 记录，重力移动牌的位置不会影响结果。
+ */
+export function solutionOrder(start: Grid, gravity: Gravity, budget: number): [number, number][] | null {
+  let nodes = 0;
+  const order: [number, number][] = [];
+  const dfs = (g: Grid): boolean => {
+    if (countTiles(g) === 0) return true;
+    if (++nodes > budget) return false;
+    for (const [a, b] of sampleMoves(g, CONSTRUCT_BRANCH)) {
+      const ida = g[a[0]][a[1]]!.id;
+      const idb = g[b[0]][b[1]]!.id;
+      order.push([ida, idb]);
+      if (dfs(applyMove(g, a, b, gravity))) return true;
+      order.pop();
+      if (nodes > budget) return false;
+    }
+    return false;
+  };
+  return dfs(start) ? order : null;
+}
+
+/** 随机采样若干可连通的配对（不要求穷尽，用于快速构造解） */
+function sampleMoves(g: Grid, max: number): [Pt, Pt][] {
+  const pts: Pt[] = [];
+  g.forEach((row, r) =>
+    row.forEach((c, cc) => {
+      if (c && !c.wall && !c.veil) pts.push([r, cc]);
+    }),
+  );
+  const anchors = shuffleArr(pts);
+  const out: [Pt, Pt][] = [];
+  for (const a of anchors) {
+    if (out.length >= max) break;
+    const partners = shuffleArr(pts);
+    for (const b of partners) {
+      if (b !== a && findPath(g, a, b)) {
+        out.push([a, b]);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/** 把一组「配对的角色类型」随机分配到一条消除序列的每一对牌上 */
+function assignTypes(start: Grid, order: [number, number][], pairTypes: string[]): Grid {
+  const byId = new Map<number, string>();
+  order.forEach(([ida, idb], k) => {
+    byId.set(ida, pairTypes[k]);
+    byId.set(idb, pairTypes[k]);
+  });
+  return start.map((row) =>
+    row.map((c) => (c && !c.wall ? { ...c, t: byId.get(c.id) ?? c.t } : c)),
+  );
+}
+
 /* ------------------------------ 洗牌 ------------------------------ */
-export function shuffleGrid(grid: Grid): Grid {
-  const pos: Pt[] = [];
+/**
+ * 洗牌：保持每张牌的位置与红幕状态不变，只重新分配角色类型（每种类型的数量不变）。
+ * 分配结果保证可解；若构造失败，则退回普通随机分配（但仍要求至少有一步可走）。
+ */
+export function shuffleGrid(grid: Grid, gravity: Gravity): Grid {
+  const counts = new Map<string, number>();
+  grid.forEach((row) =>
+    row.forEach((c) => {
+      if (c && !c.wall) counts.set(c.t, (counts.get(c.t) ?? 0) + 1);
+    }),
+  );
+  // 每种类型的数量都是偶数（成对出现），每一对对应一个配对类型
+  const pairTypes: string[] = [];
+  counts.forEach((n, t) => {
+    for (let i = 0; i < Math.floor(n / 2); i++) pairTypes.push(t);
+  });
+  const shuffled = shuffleArr(pairTypes);
+  for (let k = 0; k < CONSTRUCT_ATTEMPTS; k++) {
+    const order = solutionOrder(grid, gravity, CONSTRUCT_BUDGET);
+    if (order && order.length === shuffled.length) {
+      return assignTypes(grid, order, shuffleArr(shuffled));
+    }
+  }
+  // 兜底：随机分配并保证有合法走法
   const tiles: Tile[] = [];
+  const pos: Pt[] = [];
   grid.forEach((row, r) =>
     row.forEach((c, cc) => {
       if (c && !c.wall) {
@@ -227,7 +420,7 @@ export function shuffleGrid(grid: Grid): Grid {
     }),
   );
   let last = grid;
-  for (let k = 0; k < 80; k++) {
+  for (let k = 0; k < 40; k++) {
     const types = shuffleArr(tiles.map((t) => t.t));
     const g = grid.map((r) => r.slice());
     pos.forEach(([r, c], i) => {
@@ -247,42 +440,84 @@ export function pickTypes(level: Level, count: number): string[] {
   return all.slice(0, Math.min(count, all.length));
 }
 
+/** 本关使用的角色中，有多少来自主题宇宙之外（跨宇宙客串） */
+export function guestCount(level: Level): number {
+  if (level.pool === 'all') return 0;
+  const pool = CHARACTERS.filter((c) => (level.pool as UniverseId[]).includes(c.u)).length;
+  const pairs = Math.floor(layout(level).tiles.length / 2);
+  return Math.max(0, Math.min(level.types, pairs) - pool);
+}
+
+/** 棋盘上实际出现的客串宇宙（去重） */
+export function guestUniverses(level: Level, grid: Grid): UniverseId[] {
+  if (level.pool === 'all') return [];
+  const pool = level.pool as UniverseId[];
+  const out = new Set<UniverseId>();
+  grid.forEach((row) =>
+    row.forEach((c) => {
+      if (!c || c.wall) return;
+      const u = CHAR_MAP[c.t]?.u;
+      if (u && !pool.includes(u)) out.add(u);
+    }),
+  );
+  return [...out];
+}
+
+/**
+ * 生成一张保证可以清空的棋盘：先按关卡形状排布牌位（含立柱、红幕），
+ * 再通过「构造解」为每一对分配角色类型。
+ */
 export function buildGrid(level: Level): Grid {
+  return buildGridWithOrder(level).grid;
+}
+
+/** 同 buildGrid，同时返回实际采用的消除序列（用于测试与回放验证；order 为 null 表示走了兜底分支） */
+export function buildGridWithOrder(level: Level): { grid: Grid; order: [number, number][] | null } {
   const { rows: R, cols: C } = level;
   const { tiles, walls } = layout(level);
   const pairs = tiles.length / 2;
   const types = pickTypes(level, Math.min(level.types, pairs));
-  for (let attempt = 0; attempt < 60; attempt++) {
-    const list: string[] = [];
-    for (let i = 0; i < pairs; i++) {
-      const t = types[i % types.length];
-      list.push(t, t);
-    }
-    const mixed = shuffleArr(list);
-    const g: Grid = Array.from({ length: R }, () => Array<Cell>(C).fill(null));
-    tiles.forEach(([r, c], i) => {
-      g[r][c] = { id: nextId(), t: mixed[i], veil: level.veil };
-    });
-    walls.forEach(([r, c]) => {
-      g[r][c] = { id: nextId(), t: '#', veil: false, wall: true };
-    });
-    const rg = level.veil ? reveal(g) : g;
-    if (findMove(rg)) return rg;
-  }
-  // 兜底
-  const g: Grid = Array.from({ length: R }, () => Array<Cell>(C).fill(null));
-  tiles.forEach(([r, c], i) => {
-    g[r][c] = { id: nextId(), t: types[Math.floor(i / 2) % types.length], veil: false };
+  // 每一对的类型：按角色轮换，再打乱顺序，保证各角色的对数尽量均匀
+  const pairTypes = shuffleArr(Array.from({ length: pairs }, (_, i) => types[i % types.length]));
+
+  const base: Grid = Array.from({ length: R }, () => Array<Cell>(C).fill(null));
+  tiles.forEach(([r, c]) => {
+    base[r][c] = { id: nextId(), t: '', veil: level.veil };
   });
   walls.forEach(([r, c]) => {
-    g[r][c] = { id: nextId(), t: '#', veil: false, wall: true };
+    base[r][c] = { id: nextId(), t: '#', veil: false, wall: true };
   });
-  return g;
+  const occ = level.veil ? reveal(base) : base;
+
+  for (let k = 0; k < CONSTRUCT_ATTEMPTS; k++) {
+    const order = solutionOrder(occ, level.gravity, CONSTRUCT_BUDGET);
+    if (order && order.length === pairs) return { grid: assignTypes(occ, order, pairTypes), order };
+  }
+  // 极少发生：构造失败时退回随机分配，至少保证开局有合法走法
+  let last: Grid = occ;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const list = shuffleArr(pairTypes.concat(pairTypes));
+    const g = occ.map((r) => r.slice());
+    tiles.forEach(([r, c], i) => {
+      g[r][c] = { ...occ[r][c]!, t: list[i] };
+    });
+    last = g;
+    if (findMove(g)) return { grid: g, order: null };
+  }
+  return { grid: last, order: null };
 }
 
 export const countTiles = (g: Grid) => g.reduce((n, row) => n + row.filter((c) => c && !c.wall).length, 0);
 
 /* ------------------------------ 运行状态 ------------------------------ */
+/** 道具结转库：上一关通关后剩余的道具，下一关开局自动带入 */
+export interface Bank {
+  hints: number;
+  shuffles: number;
+  coffee: number;
+}
+export const EMPTY_BANK: Bank = { hints: 0, shuffles: 0, coffee: 0 };
+
 export interface Run {
   levelId: number;
   grid: Grid;
@@ -298,9 +533,10 @@ export interface Run {
   pairsTotal: number;
   mistakes: number;
   found: string[]; // 本局新发现的角色
+  carried: Bank; // 本局开局时从结转库带入的道具
 }
 
-export function newRun(level: Level): Run {
+export function newRun(level: Level, bank: Bank = EMPTY_BANK): Run {
   const grid = buildGrid(level);
   const total = levelTime(level);
   return {
@@ -311,12 +547,13 @@ export function newRun(level: Level): Run {
     score: 0,
     combo: 0,
     maxCombo: 0,
-    hints: level.hints,
-    shuffles: level.shuffles,
-    coffee: level.coffee,
+    hints: level.hints + bank.hints,
+    shuffles: level.shuffles + bank.shuffles,
+    coffee: level.coffee + bank.coffee,
     pairsDone: 0,
     pairsTotal: countTiles(grid) / 2,
     mistakes: 0,
     found: [],
+    carried: { ...bank },
   };
 }

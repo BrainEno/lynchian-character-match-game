@@ -1,17 +1,25 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LEVELS, type Level } from './levels';
 import { CHAR_MAP, UNI } from './data/characters';
 import { Portrait } from './art/Sprite';
 import { audio } from './audio';
 import {
+  BANK_CAP,
+  COMBO_CAP,
+  EMPTY_BANK,
+  MISTAKE_PENALTY,
   applyGravity,
   countTiles,
+  findHint,
   findMove,
   findPath,
+  guestUniverses,
   newRun,
   reveal,
   shuffleGrid,
   syncIds,
+  timeRefund,
+  type Bank,
   type Grid,
   type Pt,
   type Run,
@@ -109,7 +117,8 @@ interface TileProps {
 }
 
 const TileView = memo(function TileView({ tile, x, y, w, h, sel, hint, warn, shake, onPick, onHover }: TileProps) {
-  const style = { width: w, height: h, transform: `translate(${x}px, ${y}px)` };
+  // 位置用 left/top 而不是 transform：悬停/选中时的 scale 会围绕卡片中心缩放，不会把位移也一起放大
+  const style = { width: w, height: h, left: x, top: y };
   if (tile.wall) return <div className="wall" style={style} />;
   const cls = ['tile', sel && 'sel', hint && 'hint', warn && 'warn', shake && 'shake', tile.veil && 'veil'].filter(Boolean).join(' ');
   return (
@@ -143,7 +152,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       syncIds(resume.grid);
       return resume;
     }
-    return newRun(level);
+    return newRun(level, profile.bank ?? EMPTY_BANK);
   });
   const runRef = useRef(run);
   runRef.current = run;
@@ -165,7 +174,9 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const [dark, setDark] = useState(false);
   const [flicker, setFlicker] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [result, setResult] = useState<{ stars: number; bonus: number; score: number; found: string[] } | null>(null);
+  const [result, setResult] = useState<{ stars: number; bonus: number; score: number; found: string[]; carry: Bank } | null>(null);
+  const guests = useMemo(() => guestUniverses(level, run.grid), [level, run.grid]);
+  const carried = run.carried ?? EMPTY_BANK;
   const [area, setArea] = useState({ w: 900, h: 600 });
 
   const areaRef = useRef<HTMLDivElement>(null);
@@ -197,8 +208,8 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     };
   }, []);
 
-  /* ----- 尺寸自适应 ----- */
-  useEffect(() => {
+  /* ----- 尺寸自适应（布局阶段同步测量，避免首帧用默认尺寸渲染后再滑动） ----- */
+  useLayoutEffect(() => {
     const el = areaRef.current;
     if (!el) return;
     const upd = () => setArea({ w: el.clientWidth, h: el.clientHeight });
@@ -331,7 +342,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         audio.shuffle();
         setNotice('无路可走 · 红房间替你重新洗牌');
         later(() => setNotice(null), 2200);
-        setRun((r) => ({ ...r, grid: shuffleGrid(r.grid) }));
+        setRun((r) => ({ ...r, grid: shuffleGrid(r.grid, level.gravity) }));
         setSel(null);
       }, 750);
       return () => clearTimeout(id);
@@ -345,7 +356,13 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       const stars = ratio >= 0.4 ? 3 : ratio >= 0.15 ? 2 : 1;
       const bonus = Math.round(r.timeLeft) * 10 + stars * 500;
       const score = r.score + bonus;
-      setResult({ stars, bonus, score, found: r.found });
+      // 剩余道具结转到下一关（每种最多 BANK_CAP 件）
+      const carry: Bank = {
+        hints: Math.min(BANK_CAP, r.hints),
+        shuffles: Math.min(BANK_CAP, r.shuffles),
+        coffee: Math.min(BANK_CAP, r.coffee),
+      };
+      setResult({ stars, bonus, score, found: r.found, carry });
       writeRun(null);
       onProfile((p) => ({
         ...p,
@@ -353,6 +370,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         stars: { ...p.stars, [levelId]: Math.max(p.stars[levelId] || 0, stars) },
         best: { ...p.best, [levelId]: Math.max(p.best[levelId] || 0, score) },
         plays: p.plays + 1,
+        bank: carry,
       }));
       audio.win();
       setPhase('won');
@@ -396,7 +414,9 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         later(() => setShakeIds([]), 380);
         setSel(null);
         audio.fail();
-        setRun((x) => ({ ...x, combo: 0, mistakes: x.mistakes + 1 }));
+        setRun((x) => ({ ...x, combo: 0, mistakes: x.mistakes + 1, timeLeft: Math.max(0, x.timeLeft - MISTAKE_PENALTY) }));
+        setNotice(`错误连接 · −${MISTAKE_PENALTY} 秒`);
+        later(() => setNotice(null), 1200);
         return;
       }
       // ---- 成功消除 ----
@@ -436,21 +456,21 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         grid,
         combo,
         maxCombo: Math.max(r.maxCombo, combo),
-        score: r.score + 100 * Math.min(combo, 8),
-        timeLeft: r.timeLeft + 1 + Math.min(combo, 6) * 0.5,
+        score: r.score + 100 * Math.min(combo, COMBO_CAP),
+        timeLeft: r.timeLeft + timeRefund(level, combo),
         pairsDone: r.pairsDone + 1,
         found: isNew ? [...r.found, tile.t] : r.found,
       };
       setRun(next);
       if (countTiles(grid) === 0) finish(next);
     },
-    [cols, rows, level.gravity, later, onProfile, finish],
+    [cols, rows, level, later, onProfile, finish],
   );
 
   /* ----- 道具 ----- */
   const useHint = () => {
     if (phase !== 'play' || run.hints <= 0) return;
-    const mv = findMove(run.grid);
+    const mv = findHint(run.grid, level.gravity);
     if (!mv) return;
     const a = run.grid[mv.a[0]][mv.a[1]];
     const b = run.grid[mv.b[0]][mv.b[1]];
@@ -464,7 +484,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     if (phase !== 'play' || run.shuffles <= 0) return;
     audio.shuffle();
     setSel(null);
-    setRun((r) => ({ ...r, shuffles: r.shuffles - 1, grid: shuffleGrid(r.grid), combo: 0 }));
+    setRun((r) => ({ ...r, shuffles: r.shuffles - 1, grid: shuffleGrid(r.grid, level.gravity), combo: 0 }));
   };
   const useCoffee = () => {
     if (phase !== 'play' || run.coffee <= 0) return;
@@ -496,7 +516,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         <div style={{ flex: 1 }} />
         {run.combo > 1 && (
           <div className="combo" key={run.combo}>
-            连击 ×{Math.min(run.combo, 8)}
+            连击 ×{Math.min(run.combo, COMBO_CAP)}
           </div>
         )}
         <div className="stat">
@@ -614,7 +634,17 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             <div className="found-row" style={{ marginTop: 0 }}>
               {mechanics(level).length === 0 ? <span className="tag">经典规则</span> : mechanics(level).map((m) => <span className="tag" key={m}>{m}</span>)}
               <span className="tag">限时 {fmt(run.totalTime)}</span>
+              {guests.length > 0 && <span className="tag guest">跨宇宙客串 · {guests.map((u) => UNI[u].zh).join('、')}</span>}
+              {carried.hints + carried.shuffles + carried.coffee > 0 && (
+                <span className="tag bank">
+                  结转
+                  {carried.hints > 0 && ` 提示+${carried.hints}`}
+                  {carried.shuffles > 0 && ` 洗牌+${carried.shuffles}`}
+                  {carried.coffee > 0 && ` 咖啡+${carried.coffee}`}
+                </span>
+              )}
             </div>
+            <small className="rules">错误连接扣 {MISTAKE_PENALTY} 秒 · 连击越高，时间回补越多 · 剩余道具会结转到下一关</small>
             <div className="row">
               <button className="btn" onClick={onExit}>
                 返回
@@ -682,9 +712,14 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               得分 <b style={{ color: '#ffd9a8', fontSize: '1.3em' }}>{result.score}</b>
               <br />
               <span style={{ fontSize: '.85em', opacity: 0.8 }}>
-                时间奖励 +{result.bonus} · 最高连击 ×{Math.min(run.maxCombo, 8)} · 失误 {run.mistakes} 次
+                时间奖励 +{result.bonus} · 最高连击 ×{Math.min(run.maxCombo, COMBO_CAP)} · 失误 {run.mistakes} 次（每次 −{MISTAKE_PENALTY} 秒）
               </span>
             </p>
+            <div className="carry-note">
+              {result.carry.hints + result.carry.shuffles + result.carry.coffee > 0
+                ? `下一关结转：提示 ${result.carry.hints} · 洗牌 ${result.carry.shuffles} · 咖啡 ${result.carry.coffee}`
+                : '本关道具已用完，下一关不结转'}
+            </div>
             {result.found.length > 0 && (
               <>
                 <div className="eyebrow">本关新收录的角色</div>
