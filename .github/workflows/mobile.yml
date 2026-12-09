@@ -1,0 +1,102 @@
+name: 移动端构建
+
+# 手动运行（workflow_dispatch）或修改了前端 / Tauri 代码的 Pull Request 时运行。
+# - Android：在 Linux 上构建调试版 APK（不签名，使用 Android 调试证书，可直接侧载安装）。
+# - iOS：在 macOS 上编译模拟器版本（不签名）。真机安装需要你本人的 Apple ID，在自己的 Mac 上通过 Xcode 完成，见 README。
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src/**"
+      - "index.html"
+      - "src-tauri/**"
+      - ".github/workflows/mobile.yml"
+      - "package*.json"
+
+jobs:
+  android:
+    name: Android 调试 APK
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: 安装 NDK 与 SDK 组件
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973"
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.0.12077973" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: 生成 Android 工程
+        run: npx tauri android init
+
+      - name: 构建调试 APK
+        run: npx tauri android build --debug --apk
+
+      - name: 找到 APK
+        id: apk
+        run: |
+          apk=$(find src-tauri/gen/android -name "*.apk" -path "*debug*" | head -n 1)
+          echo "path=$apk" >> "$GITHUB_OUTPUT"
+          echo "$apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: red-room-link-debug-apk
+          path: ${{ steps.apk.outputs.path }}
+
+  ios:
+    name: iOS 模拟器编译检查
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: 安装 CocoaPods
+        run: brew install cocoapods
+
+      - name: 生成 iOS 工程
+        run: npx tauri ios init
+
+      - name: 编译到 iOS 模拟器（不签名）
+        run: |
+          project=$(find src-tauri/gen/apple -maxdepth 2 -name "*.xcodeproj" | head -n 1)
+          scheme=$(xcodebuild -project "$project" -list -json | python3 -c 'import json,sys; print(json.load(sys.stdin)["project"]["schemes"][0])')
+          xcodebuild -project "$project" -scheme "$scheme" -sdk iphonesimulator -configuration Debug \
+            -destination "generic/platform=iOS Simulator" CODE_SIGNING_ALLOWED=NO build

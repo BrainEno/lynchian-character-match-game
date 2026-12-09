@@ -114,9 +114,10 @@ interface TileProps {
   shake: boolean;
   onPick: (id: number) => void;
   onHover: (t: string | null) => void;
+  onFlash: (t: string) => void;
 }
 
-const TileView = memo(function TileView({ tile, x, y, w, h, sel, hint, warn, shake, onPick, onHover }: TileProps) {
+const TileView = memo(function TileView({ tile, x, y, w, h, sel, hint, warn, shake, onPick, onHover, onFlash }: TileProps) {
   // 位置用 left/top 而不是 transform：悬停/选中时的 scale 会围绕卡片中心缩放，不会把位移也一起放大
   const style = { width: w, height: h, left: x, top: y };
   if (tile.wall) return <div className="wall" style={style} />;
@@ -127,13 +128,22 @@ const TileView = memo(function TileView({ tile, x, y, w, h, sel, hint, warn, sha
       style={style}
       aria-label={CHAR_MAP[tile.t]?.zh}
       onClick={() => onPick(tile.id)}
-      onMouseEnter={() => !tile.veil && onHover(tile.t)}
-      onMouseLeave={() => onHover(null)}
+      // 鼠标：悬停即显示角色名。触屏/触控笔的 pointerenter 与 pointerleave 会在按下/抬起时各触发一次，
+      // 若不过滤 pointerType，手指一抬起名字就消失，所以只处理鼠标的悬停事件。
+      onPointerEnter={(e) => e.pointerType === 'mouse' && !tile.veil && onHover(tile.t)}
+      onPointerLeave={(e) => e.pointerType === 'mouse' && onHover(null)}
+      // 触屏：按下一张牌时短暂显示它的角色名（由 Game 负责计时收起）
+      onPointerDown={(e) => e.pointerType !== 'mouse' && !tile.veil && onFlash(tile.t)}
     >
       {tile.veil ? <div className="veil-face" /> : <Portrait id={tile.t} className="art" />}
     </button>
   );
 });
+
+/** 触屏按下角色名的显示时长（毫秒） */
+const FLASH_MS = 1800;
+/** 自适应卡片的最小宽度（像素） */
+const MIN_FIT = 18;
 
 interface Ghost {
   key: number;
@@ -169,6 +179,14 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
   const [bolt, setBolt] = useState<{ key: number; pts: string } | null>(null);
   const [hover, setHover] = useState<string | null>(null);
+  // 触屏没有悬停：按下一张牌后，角色名显示 FLASH_MS 毫秒再自动收起
+  const flashTimer = useRef<number | undefined>(undefined);
+  const flashName = useCallback((t: string) => {
+    setHover(t);
+    window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => setHover(null), FLASH_MS);
+  }, []);
+  useEffect(() => () => window.clearTimeout(flashTimer.current), []);
   const [notice, setNotice] = useState<string | null>(null);
   const [toasts, setToasts] = useState<{ key: number; t: string }[]>([]);
   const [dark, setDark] = useState(false);
@@ -234,7 +252,8 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const fit = useMemo(() => {
     const s1 = (area.w - 16) / (cols + 0.9) - 4;
     const s2 = ((area.h - 16) / (rows + 0.9) - 4) / 1.2;
-    return Math.max(28, Math.min(120, Math.floor(Math.min(s1, s2))));
+    // 下限 18px：竖屏手机上 14 列的关卡在 ~380px 宽内只能放下约 24px 的卡片，旧的 28px 下限会把棋盘撑出屏幕
+    return Math.max(MIN_FIT, Math.min(120, Math.floor(Math.min(s1, s2))));
   }, [area, cols, rows]);
   const size = settings.auto ? fit : settings.cardSize;
   const G = useMemo(() => {
@@ -587,6 +606,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               shake={shakeIds.includes(tile.id)}
               onPick={onPick}
               onHover={setHover}
+              onFlash={flashName}
             />
           ))}
           {ghosts.map((gh) => (

@@ -1,10 +1,15 @@
 [package]
 name = "red-room-link"
 version = "1.0.0"
-description = "红房间连连看 · The Red Room Link（离线桌面版）"
+description = "红房间连连看 · The Red Room Link（离线，桌面端与移动端）"
 authors = ["BrainEno"]
 edition = "2021"
 rust-version = "1.77.2"
+
+# 库目标：移动端需要以静态库 / 动态库的形式被原生工程链接
+[lib]
+name = "red_room_link_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
