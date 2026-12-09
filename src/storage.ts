@@ -1,4 +1,5 @@
 import type { Bank, Run } from './game';
+import { emptyProgress, normalizeProgress, type Progress } from './progress';
 
 export interface Settings {
   cardSize: number;
@@ -10,7 +11,8 @@ export interface Settings {
 }
 
 export interface Save {
-  v: 1;
+  /** 2：新增 progress（逐关记录与每日挑战）。v1 存档读取时自动迁移 */
+  v: 2;
   unlocked: number;
   stars: Record<number, number>;
   best: Record<number, number>;
@@ -19,13 +21,16 @@ export interface Save {
   settings: Settings;
   /** 道具结转库：通关后剩余的道具，下一关开局带入 */
   bank: Bank;
+  /** 长期进度：逐关记录、每日挑战连续天数（见 progress.ts） */
+  progress: Progress;
 }
 
+// 键名保持 v1 不变，避免已有玩家的存档丢失；结构版本由 Save.v 区分
 const SAVE_KEY = 'lynchlink.save.v1';
 const RUN_KEY = 'lynchlink.run.v1';
 
 export const defaultSave = (): Save => ({
-  v: 1,
+  v: 2,
   unlocked: 1,
   stars: {},
   best: {},
@@ -33,15 +38,36 @@ export const defaultSave = (): Save => ({
   plays: 0,
   settings: { cardSize: 64, auto: true, music: true, musicVol: 0.6, sfxVol: 0.7, track: 0 },
   bank: { hints: 0, shuffles: 0, coffee: 0 },
+  progress: emptyProgress(),
 });
+
+/**
+ * 把任意来源的存档数据补全为当前结构（v1 → v2 迁移）。
+ * - 缺失的字段使用默认值，已有字段保留
+ * - v1 没有逐关记录：由旧的星级与最高分补出近似进度
+ * - 非法数据（非对象）退回默认存档
+ */
+export function normalizeSave(input: unknown): Save {
+  const base = defaultSave();
+  const d = (input && typeof input === 'object' ? input : {}) as Partial<Save>;
+  const merged = {
+    ...base,
+    ...d,
+    settings: { ...base.settings, ...(d.settings || {}) },
+    bank: { ...base.bank, ...(d.bank || {}) },
+  };
+  return {
+    ...merged,
+    v: 2,
+    progress: normalizeProgress(d.progress, { stars: merged.stars, best: merged.best }),
+  } as Save;
+}
 
 export function loadSave(): Save {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return defaultSave();
-    const d = JSON.parse(raw) as Partial<Save>;
-    const base = defaultSave();
-    return { ...base, ...d, settings: { ...base.settings, ...(d.settings || {}) }, bank: { ...base.bank, ...(d.bank || {}) } } as Save;
+    return normalizeSave(JSON.parse(raw));
   } catch {
     return defaultSave();
   }

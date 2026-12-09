@@ -1,5 +1,6 @@
 import { CHARACTERS, CHAR_MAP, type UniverseId } from './data/characters';
 import type { Gravity, Level, Shape } from './levels';
+import { shuffleWith, type Rand } from './rng';
 
 export interface Tile {
   id: number;
@@ -33,13 +34,8 @@ export const syncIds = (g: Grid) => {
   g.forEach((r) => r.forEach((c) => c && c.id >= uid && (uid = c.id + 1)));
 };
 
-export function shuffleArr<T>(a: T[]): T[] {
-  const b = a.slice();
-  for (let i = b.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [b[i], b[j]] = [b[j], b[i]];
-  }
-  return b;
+export function shuffleArr<T>(a: T[], rand: Rand = Math.random): T[] {
+  return shuffleWith(a, rand);
 }
 
 /* ------------------------------ 形状与布局 ------------------------------ */
@@ -264,6 +260,22 @@ export function reveal(grid: Grid): Grid {
 /* ------------------------------ 可解性求解 ------------------------------ */
 export type Solve = 'win' | 'dead' | 'unknown';
 
+/**
+ * 对一张棋盘结论的三态表述（与 Solve 一一对应）：
+ * - solvable：已找到一条完整消除序列（可以直接回放验证）
+ * - unwinnable：穷尽搜索证明无解（这才是真正的死局）
+ * - unknown：搜索超出预算，既不能证明可解，也不能证明无解
+ */
+export type Verdict = 'solvable' | 'unwinnable' | 'unknown';
+export const verdictOf = (s: Solve): Verdict => (s === 'win' ? 'solvable' : s === 'dead' ? 'unwinnable' : 'unknown');
+
+/**
+ * 洗牌结果的可信度：
+ * - solvable：附带消除序列 order，可逐步回放验证，无需再求解
+ * - unverified：兜底分支，只保证开局有合法走法，没有可解证明
+ */
+export type Certified = 'solvable' | 'unverified';
+
 /** 执行一步消除：移除两张牌 → 重力 → 揭开红幕 */
 export function applyMove(g: Grid, a: Pt, b: Pt, gravity: Gravity): Grid {
   const h = g.map((r) => r.slice());
@@ -330,13 +342,18 @@ export function findHint(g: Grid, gravity: Gravity): { a: Pt; b: Pt } | null {
  * 返回按消除顺序排列的「牌 id 配对」，它本身就是一条合法解。
  * 由于配对按牌对象的 id 记录，重力移动牌的位置不会影响结果。
  */
-export function solutionOrder(start: Grid, gravity: Gravity, budget: number): [number, number][] | null {
+export function solutionOrder(
+  start: Grid,
+  gravity: Gravity,
+  budget: number,
+  rand: Rand = Math.random,
+): [number, number][] | null {
   let nodes = 0;
   const order: [number, number][] = [];
   const dfs = (g: Grid): boolean => {
     if (countTiles(g) === 0) return true;
     if (++nodes > budget) return false;
-    for (const [a, b] of sampleMoves(g, CONSTRUCT_BRANCH)) {
+    for (const [a, b] of sampleMoves(g, CONSTRUCT_BRANCH, rand)) {
       const ida = g[a[0]][a[1]]!.id;
       const idb = g[b[0]][b[1]]!.id;
       order.push([ida, idb]);
@@ -350,18 +367,18 @@ export function solutionOrder(start: Grid, gravity: Gravity, budget: number): [n
 }
 
 /** 随机采样若干可连通的配对（不要求穷尽，用于快速构造解） */
-function sampleMoves(g: Grid, max: number): [Pt, Pt][] {
+function sampleMoves(g: Grid, max: number, rand: Rand): [Pt, Pt][] {
   const pts: Pt[] = [];
   g.forEach((row, r) =>
     row.forEach((c, cc) => {
       if (c && !c.wall && !c.veil) pts.push([r, cc]);
     }),
   );
-  const anchors = shuffleArr(pts);
+  const anchors = shuffleArr(pts, rand);
   const out: [Pt, Pt][] = [];
   for (const a of anchors) {
     if (out.length >= max) break;
-    const partners = shuffleArr(pts);
+    const partners = shuffleArr(pts, rand);
     for (const b of partners) {
       if (b !== a && findPath(g, a, b)) {
         out.push([a, b]);
@@ -387,9 +404,17 @@ function assignTypes(start: Grid, order: [number, number][], pairTypes: string[]
 /* ------------------------------ 洗牌 ------------------------------ */
 /**
  * 洗牌：保持每张牌的位置与红幕状态不变，只重新分配角色类型（每种类型的数量不变）。
- * 分配结果保证可解；若构造失败，则退回普通随机分配（但仍要求至少有一步可走）。
+ * 返回的结果附带可信度：构造成功时携带消除序列（可回放验证），否则标记为 unverified。
  */
-export function shuffleGrid(grid: Grid, gravity: Gravity): Grid {
+export interface Shuffled {
+  grid: Grid;
+  order: [number, number][] | null;
+  verdict: Certified;
+}
+
+const FALLBACK_VERIFY_BUDGET = 4000;
+
+export function shuffleCertified(grid: Grid, gravity: Gravity, rand: Rand = Math.random): Shuffled {
   const counts = new Map<string, number>();
   grid.forEach((row) =>
     row.forEach((c) => {
@@ -401,14 +426,15 @@ export function shuffleGrid(grid: Grid, gravity: Gravity): Grid {
   counts.forEach((n, t) => {
     for (let i = 0; i < Math.floor(n / 2); i++) pairTypes.push(t);
   });
-  const shuffled = shuffleArr(pairTypes);
+  const shuffled = shuffleArr(pairTypes, rand);
   for (let k = 0; k < CONSTRUCT_ATTEMPTS; k++) {
-    const order = solutionOrder(grid, gravity, CONSTRUCT_BUDGET);
+    const order = solutionOrder(grid, gravity, CONSTRUCT_BUDGET, rand);
     if (order && order.length === shuffled.length) {
-      return assignTypes(grid, order, shuffleArr(shuffled));
+      // 消除序列即证明：同一对牌的类型一致，位置与红幕不变，因此回放一定成立
+      return { grid: assignTypes(grid, order, shuffleArr(shuffled, rand)), order, verdict: 'solvable' };
     }
   }
-  // 兜底：随机分配并保证有合法走法
+  // 兜底：随机分配。这里没有构造证明，只在求解器能给出结论时使用它的结果
   const tiles: Tile[] = [];
   const pos: Pt[] = [];
   grid.forEach((row, r) =>
@@ -419,24 +445,34 @@ export function shuffleGrid(grid: Grid, gravity: Gravity): Grid {
       }
     }),
   );
-  let last = grid;
+  let candidate: Grid | null = null;
+  let last: Grid = grid;
   for (let k = 0; k < 40; k++) {
-    const types = shuffleArr(tiles.map((t) => t.t));
+    const types = shuffleArr(tiles.map((t) => t.t), rand);
     const g = grid.map((r) => r.slice());
     pos.forEach(([r, c], i) => {
       g[r][c] = { ...tiles[i], t: types[i] };
     });
     last = g;
-    if (findMove(g)) return g;
+    if (!findMove(g)) continue;
+    const v = solveBoard(g, gravity, FALLBACK_VERIFY_BUDGET);
+    if (v === 'win') return { grid: g, order: null, verdict: 'solvable' };
+    if (v === 'unknown' && !candidate) candidate = g;
   }
-  return last.map((row) => row.map((c) => (c && c.veil ? { ...c, veil: false } : c)));
+  if (candidate) return { grid: candidate, order: null, verdict: 'unverified' };
+  const stripped = last.map((row) => row.map((c) => (c && c.veil ? { ...c, veil: false } : c)));
+  return { grid: stripped, order: null, verdict: 'unverified' };
+}
+
+export function shuffleGrid(grid: Grid, gravity: Gravity, rand: Rand = Math.random): Grid {
+  return shuffleCertified(grid, gravity, rand).grid;
 }
 
 /* ------------------------------ 生成 ------------------------------ */
-export function pickTypes(level: Level, count: number): string[] {
+export function pickTypes(level: Level, count: number, rand: Rand = Math.random): string[] {
   const inPool = CHARACTERS.filter((c) => level.pool === 'all' || level.pool.includes(c.u)).map((c) => c.id);
   const rest = CHARACTERS.filter((c) => !inPool.includes(c.id)).map((c) => c.id);
-  const all = [...shuffleArr(inPool), ...shuffleArr(rest)];
+  const all = [...shuffleArr(inPool, rand), ...shuffleArr(rest, rand)];
   return all.slice(0, Math.min(count, all.length));
 }
 
@@ -467,18 +503,27 @@ export function guestUniverses(level: Level, grid: Grid): UniverseId[] {
  * 生成一张保证可以清空的棋盘：先按关卡形状排布牌位（含立柱、红幕），
  * 再通过「构造解」为每一对分配角色类型。
  */
-export function buildGrid(level: Level): Grid {
-  return buildGridWithOrder(level).grid;
+export function buildGrid(level: Level, rand: Rand = Math.random): Grid {
+  return buildGridWithOrder(level, rand).grid;
 }
 
 /** 同 buildGrid，同时返回实际采用的消除序列（用于测试与回放验证；order 为 null 表示走了兜底分支） */
-export function buildGridWithOrder(level: Level): { grid: Grid; order: [number, number][] | null } {
+export interface Built {
+  grid: Grid;
+  order: [number, number][] | null;
+  verdict: Certified;
+}
+
+export function buildGridWithOrder(level: Level, rand: Rand = Math.random): Built {
   const { rows: R, cols: C } = level;
   const { tiles, walls } = layout(level);
   const pairs = tiles.length / 2;
-  const types = pickTypes(level, Math.min(level.types, pairs));
+  const types = pickTypes(level, Math.min(level.types, pairs), rand);
   // 每一对的类型：按角色轮换，再打乱顺序，保证各角色的对数尽量均匀
-  const pairTypes = shuffleArr(Array.from({ length: pairs }, (_, i) => types[i % types.length]));
+  const pairTypes = shuffleArr(
+    Array.from({ length: pairs }, (_, i) => types[i % types.length]),
+    rand,
+  );
 
   const base: Grid = Array.from({ length: R }, () => Array<Cell>(C).fill(null));
   tiles.forEach(([r, c]) => {
@@ -490,21 +535,23 @@ export function buildGridWithOrder(level: Level): { grid: Grid; order: [number, 
   const occ = level.veil ? reveal(base) : base;
 
   for (let k = 0; k < CONSTRUCT_ATTEMPTS; k++) {
-    const order = solutionOrder(occ, level.gravity, CONSTRUCT_BUDGET);
-    if (order && order.length === pairs) return { grid: assignTypes(occ, order, pairTypes), order };
+    const order = solutionOrder(occ, level.gravity, CONSTRUCT_BUDGET, rand);
+    if (order && order.length === pairs) {
+      return { grid: assignTypes(occ, order, pairTypes), order, verdict: 'solvable' };
+    }
   }
   // 极少发生：构造失败时退回随机分配，至少保证开局有合法走法
   let last: Grid = occ;
   for (let attempt = 0; attempt < 40; attempt++) {
-    const list = shuffleArr(pairTypes.concat(pairTypes));
+    const list = shuffleArr(pairTypes.concat(pairTypes), rand);
     const g = occ.map((r) => r.slice());
     tiles.forEach(([r, c], i) => {
       g[r][c] = { ...occ[r][c]!, t: list[i] };
     });
     last = g;
-    if (findMove(g)) return { grid: g, order: null };
+    if (findMove(g)) return { grid: g, order: null, verdict: 'unverified' };
   }
-  return { grid: last, order: null };
+  return { grid: last, order: null, verdict: 'unverified' };
 }
 
 export const countTiles = (g: Grid) => g.reduce((n, row) => n + row.filter((c) => c && !c.wall).length, 0);
