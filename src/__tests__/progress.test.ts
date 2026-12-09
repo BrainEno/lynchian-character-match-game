@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHARACTERS } from '../data/characters';
+import { LEVELS } from '../levels';
 import { normalizeSave, defaultSave } from '../storage';
 import {
   applyResult,
@@ -141,7 +142,7 @@ describe('关卡汇总', () => {
     p = applyResult(p, win({ levelId: 2, stars: 1 }));
     p = applyResult(p, win({ levelId: 3, won: false, stars: 0 }));
     const s = levelSummary(p);
-    expect(s).toMatchObject({ cleared: 2, threeStar: 1, clears: 2, attempts: 3, starTotal: 4, starMax: 81 });
+    expect(s).toMatchObject({ cleared: 2, threeStar: 1, clears: 2, attempts: 3, starTotal: 4, starMax: LEVELS.length * 3 });
   });
 });
 

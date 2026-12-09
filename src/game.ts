@@ -284,6 +284,24 @@ export function applyMove(g: Grid, a: Pt, b: Pt, gravity: Gravity): Grid {
   return reveal(applyGravity(h, gravity));
 }
 
+/** 暴露的牌数：至少有一侧是空位或棋盘边界的牌（立柱与红幕中的牌不计入） */
+export function exposedCount(g: Grid): number {
+  const R = g.length;
+  let n = 0;
+  for (let r = 0; r < R; r++) {
+    const C = g[r].length;
+    for (let c = 0; c < C; c++) {
+      const t = g[r][c];
+      if (!t || t.wall || t.veil) continue;
+      const open =
+        r === 0 || c === 0 || r === R - 1 || c === C - 1 ||
+        !g[r - 1][c] || !g[r + 1][c] || !g[r][c - 1] || !g[r][c + 1];
+      if (open) n++;
+    }
+  }
+  return n;
+}
+
 const keyOf = (g: Grid) =>
   g.map((row) => row.map((c) => (c ? (c.wall ? '#' : (c.veil ? '?' : '') + c.t) : '.')).join(',')).join(';');
 
@@ -306,8 +324,15 @@ export function solveBoard(start: Grid, gravity: Gravity, budget: number): Solve
     const k = keyOf(g);
     if (seen.has(k)) return false;
     seen.add(k);
-    for (const [a, b] of allMoves(g)) {
-      if (dfs(applyMove(g, a, b, gravity))) return true;
+    // 走子排序：优先尝试走完后暴露在外的牌更多的一对（被压住的牌少，后续更容易连通）。
+    // 只用 O(格子数) 的启发式，不做逐子节点的全局可连统计，代价几乎不增加。
+    const kids = allMoves(g).map(([a, b]) => {
+      const h = applyMove(g, a, b, gravity);
+      return { h, score: exposedCount(h) };
+    });
+    kids.sort((x, y) => y.score - x.score);
+    for (const kid of kids) {
+      if (dfs(kid.h)) return true;
       if (exhausted) return false;
     }
     return false;

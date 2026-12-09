@@ -141,7 +141,7 @@ describe('跨宇宙客串', () => {
 
 describe('新增关卡', () => {
   it('第 25–27 关已追加，且 ID 连续', () => {
-    expect(LEVELS.length).toBe(27);
+    expect(LEVELS.length).toBe(30);
     LEVELS.forEach((l, i) => expect(l.id).toBe(i + 1));
     for (const id of [25, 26, 27]) {
       const l = LEVELS[id - 1];

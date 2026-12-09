@@ -31,7 +31,7 @@
     "targets": "all",
     "category": "Game",
     "shortDescription": "以大卫·林奇作品氛围为灵感的角色连连看（离线）",
-    "longDescription": "红房间连连看：通过连接相同角色清空棋盘，24+3 个关卡，70 位角色收藏。完全离线运行。",
+    "longDescription": "红房间连连看：通过连接相同角色清空棋盘，30 个关卡，70 位角色收藏。完全离线运行。",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

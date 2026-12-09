@@ -92,4 +92,8 @@ export const LEVELS: Level[] = [
   L(25, '蓝色的回声', 'Echoes in Blue', '菱形的舞台：红幕遮住的牌，会随着中线向内合拢而现身。', 11, 7, 16, ['bv', 'md', 'lh'], 'bv', 5.2, 'centerV', 'diamond', { veil: true, hints: 3, shuffles: 2, coffee: 1 }),
   L(26, '午夜之后', 'After Midnight', '窗洞与立柱之间，灯会在牌落下的途中熄灭。', 13, 8, 24, 'all', 'md', 4.8, 'left', 'holes', { walls: true, blackout: 22, hints: 3, shuffles: 2, coffee: 1 }),
   L(27, '最后一杯好咖啡', 'One More Good Cup of Coffee', '边框之内，一切规则同时生效，但咖啡还能再续一杯。', 14, 8, 30, 'all', 'tp', 4.2, 'up', 'frame', { veil: true, drift: 16, blackout: 20, hints: 2, shuffles: 2, coffee: 2 }),
+  // ---- 后日谈（第 28 关起，同样只追加，不改动已有关卡）----
+  L(28, '兔子', 'Rabbits', '阶梯状的客厅：牌向右滑落，红幕后的牌等待现身，偶尔互换位置。', 12, 7, 18, ['ie', 'md', 'lh'], 'ie', 4.4, 'right', 'stairs', { veil: true, drift: 20 }),
+  L(29, '字母表', 'The Alphabet', '一双孪生的岛：牌向下落，立柱之间，混入了一张来自别处的面孔。', 13, 8, 18, ['eh', 'du', 'ss', 'em'], 'eh', 4.3, 'down', 'twin', { walls: true }),
+  L(30, '祖母', 'The Grandmother', '终章：菱形的夜空，所有机制都还在，只是咖啡管够。', 14, 8, 34, 'all', 'tp', 4.1, 'up', 'diamond', { veil: true, walls: true, blackout: 16, drift: 16, hints: 2, shuffles: 2, coffee: 2 }),
 ];
