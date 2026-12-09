@@ -187,6 +187,17 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const blackAcc = useRef(0);
   const tickN = useRef(0);
   const timeouts = useRef<number[]>([]);
+  // 停电的预警闪烁与黑屏超时：必须能在暂停时整体取消，否则暂停后仍会变黑
+  const blackTimers = useRef<number[]>([]);
+  const clearBlackout = useCallback(() => {
+    blackTimers.current.forEach((i) => clearTimeout(i));
+    blackTimers.current = [];
+  }, []);
+  const laterBlack = useCallback((fn: () => void, ms: number) => {
+    const id = window.setTimeout(fn, ms);
+    blackTimers.current.push(id);
+    return id;
+  }, []);
   const later = useCallback((fn: () => void, ms: number) => {
     const id = window.setTimeout(fn, ms);
     timeouts.current.push(id);
@@ -298,10 +309,10 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           blackAcc.current = 0;
           setFlicker(true);
           audio.warn();
-          later(() => {
+          laterBlack(() => {
             setFlicker(false);
             setDark(true);
-            later(() => setDark(false), 2200);
+            laterBlack(() => setDark(false), 2200);
           }, 800);
         }
       }
@@ -310,6 +321,15 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     }, 250);
     return () => clearInterval(id);
   }, [phase, level.drift, level.blackout, later]);
+
+  // 离开对局中（暂停 / 通关 / 失败）时，取消未完成的停电并恢复正常画面
+  useEffect(() => {
+    if (phase === 'play') return;
+    clearBlackout();
+    setFlicker(false);
+    setDark(false);
+  }, [phase, clearBlackout]);
+  useEffect(() => clearBlackout, [clearBlackout]);
 
   // 切后台自动暂停；Esc 暂停
   useEffect(() => {
