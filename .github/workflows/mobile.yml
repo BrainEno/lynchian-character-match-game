@@ -135,19 +135,13 @@ jobs:
 
       - name: 编译到 iOS 模拟器（不签名）
         run: |
-          # Xcode 构建脚本会调用 Tauri CLI，把本地 node_modules/.bin 与 cargo 加入 PATH
-          export PATH="$PWD/node_modules/.bin:$HOME/.cargo/bin:$PATH"
-          project=$(find src-tauri/gen/apple -maxdepth 2 -name "*.xcodeproj" | head -n 1)
-          echo "project=$project"
-          xcodebuild -project "$project" -list | tee ios-diag/list.txt
-          scheme=$(xcodebuild -project "$project" -list -json | python3 -c 'import json,sys; print(json.load(sys.stdin)["project"]["schemes"][0])')
+          # Xcode 的 "Build Rust Code" 构建阶段需要 tauri ios build 在运行（读取 cli-options-server.json），
+          # 因此必须通过 tauri 命令驱动构建，而不能直接调用 xcodebuild。
           set +e
-          xcodebuild -project "$project" -scheme "$scheme" -sdk iphonesimulator -configuration Debug \
-            -destination "generic/platform=iOS Simulator" CODE_SIGNING_ALLOWED=NO build > ios-diag/xcodebuild.log 2>&1
+          npx tauri ios build --debug --target aarch64-sim > ios-diag/tauri-build.log 2>&1
           rc=$?
-          # 把关键错误行输出为注释，便于在没有日志下载权限时排查
-          grep -E "error:|fatal|BUILD FAILED|failed|No such file" ios-diag/xcodebuild.log | head -25 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
-          tail -12 ios-diag/xcodebuild.log | while IFS= read -r line; do echo "::notice::tail: ${line:0:900}"; done
+          grep -E "error|Error|fatal|failed|FAILED" ios-diag/tauri-build.log | head -25 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
+          tail -12 ios-diag/tauri-build.log | while IFS= read -r line; do echo "::notice::tail: ${line:0:900}"; done
           exit $rc
 
       - name: 上传排查日志
