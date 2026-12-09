@@ -88,4 +88,8 @@ export const LEVELS: Level[] = [
   L(22, '梦中之梦', 'Dream Within a Dream', '换位与停电同时发生。', 14, 8, 30, 'all', 'ie', 4.8, 'down', 'holes', { drift: 18, blackout: 20, hints: 2 }),
   L(23, '无尽的循环', 'The Great Circle', '所有的机制，轮番登场。', 14, 8, 32, 'all', 'du', 4.6, 'left', 'diamond', { veil: true, walls: true, drift: 18, hints: 2 }),
   L(24, '现在是什么年份？', 'What Year Is This?', '终极考验：一切规则同时生效。', 14, 8, 34, 'all', 'tp', 4.3, 'centerV', 'rect', { veil: true, walls: true, drift: 15, blackout: 18, hints: 2, shuffles: 2, coffee: 1 }),
+  // ---- 追加关卡（第 25 关起，不改动已有关卡 ID，保证老存档进度不错位）----
+  L(25, '蓝色的回声', 'Echoes in Blue', '菱形的舞台：红幕遮住的牌，会随着中线向内合拢而现身。', 11, 7, 16, ['bv', 'md', 'lh'], 'bv', 5.2, 'centerV', 'diamond', { veil: true, hints: 3, shuffles: 2, coffee: 1 }),
+  L(26, '午夜之后', 'After Midnight', '窗洞与立柱之间，灯会在牌落下的途中熄灭。', 13, 8, 24, 'all', 'md', 4.8, 'left', 'holes', { walls: true, blackout: 22, hints: 3, shuffles: 2, coffee: 1 }),
+  L(27, '最后一杯好咖啡', 'One More Good Cup of Coffee', '边框之内，一切规则同时生效，但咖啡还能再续一杯。', 14, 8, 30, 'all', 'tp', 4.2, 'up', 'frame', { veil: true, drift: 16, blackout: 20, hints: 2, shuffles: 2, coffee: 2 }),
 ];

@@ -1,4 +1,4 @@
-import type { Run } from './game';
+import type { Bank, Run } from './game';
 
 export interface Settings {
   cardSize: number;
@@ -17,6 +17,8 @@ export interface Save {
   seen: Record<string, number>;
   plays: number;
   settings: Settings;
+  /** 道具结转库：通关后剩余的道具，下一关开局带入 */
+  bank: Bank;
 }
 
 const SAVE_KEY = 'lynchlink.save.v1';
@@ -30,6 +32,7 @@ export const defaultSave = (): Save => ({
   seen: {},
   plays: 0,
   settings: { cardSize: 64, auto: true, music: true, musicVol: 0.6, sfxVol: 0.7, track: 0 },
+  bank: { hints: 0, shuffles: 0, coffee: 0 },
 });
 
 export function loadSave(): Save {
@@ -38,7 +41,7 @@ export function loadSave(): Save {
     if (!raw) return defaultSave();
     const d = JSON.parse(raw) as Partial<Save>;
     const base = defaultSave();
-    return { ...base, ...d, settings: { ...base.settings, ...(d.settings || {}) } } as Save;
+    return { ...base, ...d, settings: { ...base.settings, ...(d.settings || {}) }, bank: { ...base.bank, ...(d.bank || {}) } } as Save;
   } catch {
     return defaultSave();
   }

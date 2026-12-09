@@ -4,7 +4,7 @@ import { LEVELS } from './levels';
 import { Portrait } from './art/Sprite';
 import { mechanics } from './Game.tsx';
 import { SettingsPanel } from './SettingsPanel';
-import type { Run } from './game';
+import { guestCount, type Run } from './game';
 import type { Save } from './storage';
 
 const FLOATERS: { id: string; x: string; y: string; rot: number; d: number; s: number }[] = [
@@ -69,7 +69,7 @@ export function TitleScreen({
         </h1>
         <div className="title-en">THE RED ROOM · LINK</div>
         <p style={{ marginTop: 22, color: '#f0d6c6', letterSpacing: '.12em', fontSize: '.95rem', textShadow: '0 0 8px #000' }}>
-          七十张面孔，二十四个梦境，一条会拐弯的闪电。
+          七十张面孔，{LEVELS.length} 个梦境，一条会拐弯的闪电。
         </p>
         <div className="menu">
           {savedRun && (
@@ -163,6 +163,7 @@ export function LevelSelect({
                 <div className="tags">
                   {!locked && <span className="tag">{l.cols}×{l.rows}</span>}
                   {!locked && mech.map((m) => <span className="tag" key={m}>{m}</span>)}
+                  {!locked && guestCount(l) > 0 && <span className="tag guest">含跨宇宙客串 {guestCount(l)} 位</span>}
                 </div>
                 <div style={{ marginTop: 10, fontSize: '.85rem' }} className="stars">
                   {locked ? (
