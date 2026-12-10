@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Game from './Game.tsx';
 import { Gallery, LevelSelect, TitleScreen } from './Screens';
+import { Quiz } from './Quiz';
+import { Memory } from './Memory';
+import { CaseBoard } from './CaseBoard';
 import { SpriteSheet } from './art/Sprite';
 import { audio } from './audio';
+import { dailyBoard, dailyMemoryPlan, dailyQuizPlan, dateKey } from './daily';
 import { loadRun, loadSave, resetAll, writeRun, writeSave, defaultSave, type Save } from './storage';
-import type { Run } from './game';
+import type { Grid, Run } from './game';
 
-type Screen = 'title' | 'levels' | 'game' | 'gallery';
+type Screen = 'title' | 'levels' | 'game' | 'gallery' | 'quiz' | 'memory' | 'case';
 
 function makeGrain() {
   const c = document.createElement('canvas');
@@ -30,6 +34,13 @@ export default function App() {
   const [resume, setResume] = useState<Run | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [interacted, setInteracted] = useState(false);
+  const [dailyKey, setDailyKey] = useState<string | null>(null);
+  const [dailyGrid, setDailyGrid] = useState<Grid | undefined>(undefined);
+  const [quizDailyKey, setQuizDailyKey] = useState<string | null>(null);
+  const [quizDailySeed, setQuizDailySeed] = useState<number | undefined>(undefined);
+  const [memoryDailyKey, setMemoryDailyKey] = useState<string | null>(null);
+  const [memoryDailySeed, setMemoryDailySeed] = useState<number | undefined>(undefined);
+  const [memoryDailySizeId, setMemoryDailySizeId] = useState<'4x3' | '4x4' | '4x6' | undefined>(undefined);
   const grain = useMemo(() => makeGrain(), []);
 
   const onProfile = useCallback((f: (p: Save) => Save) => setProfile((p) => f(p)), []);
@@ -75,9 +86,54 @@ export default function App() {
     if (!r) writeRun(null);
     setLevelId(id);
     setResume(r);
+    setDailyKey(null);
+    setDailyGrid(undefined);
     setAttempt((a) => a + 1);
     setScreen('game');
   };
+
+  const startDaily = () => {
+    const key = dateKey();
+    const board = dailyBoard(key);
+    setLevelId(board.level.id);
+    setResume(null);
+    setDailyKey(key);
+    setDailyGrid(board.grid);
+    setAttempt((a) => a + 1);
+    setScreen('game');
+  };
+
+  const startQuiz = (daily: boolean) => {
+    if (daily) {
+      const key = dateKey();
+      const plan = dailyQuizPlan(key);
+      setQuizDailyKey(key);
+      setQuizDailySeed(plan.seed);
+    } else {
+      setQuizDailyKey(null);
+      setQuizDailySeed(undefined);
+    }
+    setAttempt((a) => a + 1);
+    setScreen('quiz');
+  };
+
+  const startMemory = (daily: boolean) => {
+    if (daily) {
+      const key = dateKey();
+      const plan = dailyMemoryPlan(key);
+      setMemoryDailyKey(key);
+      setMemoryDailySeed(plan.seed);
+      setMemoryDailySizeId(plan.sizeId);
+    } else {
+      setMemoryDailyKey(null);
+      setMemoryDailySeed(undefined);
+      setMemoryDailySizeId(undefined);
+    }
+    setAttempt((a) => a + 1);
+    setScreen('memory');
+  };
+
+  const isDaily = dailyKey !== null && screen === 'game';
 
   return (
     <div className="app" style={{ ['--grain' as string]: grain }}>
@@ -90,6 +146,12 @@ export default function App() {
           interacted={interacted}
           onContinue={() => savedRun && startLevel(savedRun.levelId, savedRun)}
           onStart={() => setScreen('levels')}
+          onDaily={startDaily}
+          onQuiz={() => startQuiz(false)}
+          onQuizDaily={() => startQuiz(true)}
+          onMemory={() => startMemory(false)}
+          onMemoryDaily={() => startMemory(true)}
+          onCase={() => setScreen('case')}
           onGallery={() => setScreen('gallery')}
           onReset={() => {
             resetAll();
@@ -100,16 +162,40 @@ export default function App() {
       )}
       {screen === 'levels' && <LevelSelect profile={profile} onBack={() => setScreen('title')} onPlay={(id) => startLevel(id)} />}
       {screen === 'gallery' && <Gallery profile={profile} onBack={() => setScreen('title')} />}
+      {screen === 'quiz' && (
+        <Quiz
+          key={`quiz-${quizDailyKey ?? 'free'}-${attempt}`}
+          profile={profile}
+          onProfile={onProfile}
+          onBack={() => setScreen('title')}
+          dailyKey={quizDailyKey ?? undefined}
+          dailySeed={quizDailySeed}
+        />
+      )}
+      {screen === 'memory' && (
+        <Memory
+          key={`memory-${memoryDailyKey ?? 'free'}-${attempt}`}
+          profile={profile}
+          onProfile={onProfile}
+          onBack={() => setScreen('title')}
+          dailyKey={memoryDailyKey ?? undefined}
+          dailySeed={memoryDailySeed}
+          dailySizeId={memoryDailySizeId}
+        />
+      )}
+      {screen === 'case' && <CaseBoard profile={profile} onBack={() => setScreen('title')} />}
       {screen === 'game' && (
         <Game
-          key={levelId + '-' + attempt}
+          key={(isDaily ? `daily-${dailyKey}` : String(levelId)) + '-' + attempt}
           levelId={levelId}
           resume={resume}
           profile={profile}
           onProfile={onProfile}
-          onExit={() => setScreen('levels')}
+          onExit={() => setScreen(isDaily ? 'title' : 'levels')}
           onNext={(id) => startLevel(id)}
-          onRetry={() => startLevel(levelId)}
+          onRetry={() => (isDaily ? startDaily() : startLevel(levelId))}
+          dailyKey={dailyKey ?? undefined}
+          dailyGrid={dailyGrid}
         />
       )}
       <div className="fx-grain" style={{ backgroundImage: 'var(--grain)' }} />

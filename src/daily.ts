@@ -71,3 +71,23 @@ export function boardFingerprint(grid: Built['grid']): string {
     .map((row) => row.map((c) => (c ? (c.wall ? '#' : `${c.t}${c.veil ? '?' : ''}`) : '.')).join('|'))
     .join('/');
 }
+
+export interface DailyMemoryPlan {
+  sizeId: '4x3' | '4x4' | '4x6';
+  seed: number;
+}
+
+export function dailyMemoryPlan(key: string): DailyMemoryPlan {
+  const seed = hashSeed(`lynchlink-daily-memory:${key}`);
+  const sizeIds: DailyMemoryPlan['sizeId'][] = ['4x3', '4x4', '4x6'];
+  return { sizeId: sizeIds[seed % sizeIds.length], seed };
+}
+
+export interface DailyQuizPlan {
+  seed: number;
+}
+
+export function dailyQuizPlan(key: string): DailyQuizPlan {
+  const seed = hashSeed(`lynchlink-daily-quiz:${key}`);
+  return { seed };
+}
