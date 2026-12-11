@@ -1,0 +1,139 @@
+import { useMemo } from 'react';
+import { CHARACTERS, UNI } from './data/characters';
+import { LEVELS } from './levels';
+import { collectionByUniverse, currentStreak, dailyDoneOn, dailyQuizDoneOn, dailyMemoryDoneOn } from './progress';
+import { dateKey } from './daily';
+import type { Save } from './storage';
+
+interface Props {
+  profile: Save;
+  onBack: () => void;
+}
+
+interface Ach {
+  id: string;
+  name: string;
+  desc: string;
+  ok: boolean;
+}
+
+export function CaseBoard({ profile, onBack }: Props) {
+  const today = dateKey();
+  const seenN = CHARACTERS.filter((c) => (profile.seen[c.id] ?? 0) > 0).length;
+  const totalStars = Object.values(profile.stars).reduce((a, b) => a + b, 0);
+  const clearedLevels = LEVELS.filter((l) => (profile.stars[l.id] || 0) > 0).length;
+  const streak = currentStreak(profile.progress.daily, today);
+  const byUni = useMemo(() => collectionByUniverse(profile.seen), [profile.seen]);
+  const quiz = profile.progress.quiz;
+  const mem = profile.progress.memory;
+  const memWins = mem?.wins ?? 0;
+  const memSizes = Object.keys(mem?.best ?? {}).length;
+
+  const achievements: Ach[] = [
+    { id: 'l1', name: '第一杯咖啡', desc: '通关第 1 关', ok: (profile.stars[1] || 0) > 0 },
+    { id: 'l10', name: '红房间常客', desc: '通关 10 个关卡', ok: clearedLevels >= 10 },
+    { id: 'l30', name: '梦境尽头', desc: '通关全部 30 关', ok: clearedLevels >= 30 },
+    { id: 's45', name: '三星收藏家', desc: '累计获得 45 颗星', ok: totalStars >= 45 },
+    { id: 's90', name: '完美梦境', desc: '全部关卡三星（90 星）', ok: totalStars >= 90 },
+    { id: 'c20', name: '面孔初识', desc: '收录 20 位角色', ok: seenN >= 20 },
+    { id: 'c70', name: '全员档案', desc: '收录全部 70 位角色', ok: seenN >= 70 },
+    { id: 'd1', name: '今夜入梦', desc: '完成一次每日挑战', ok: profile.progress.daily.cleared.length >= 1 },
+    { id: 'd3', name: '连续入梦', desc: '每日挑战连续 3 天', ok: profile.progress.daily.longest >= 3 },
+    { id: 'd7', name: '一周不醒', desc: '每日挑战连续 7 天', ok: profile.progress.daily.longest >= 7 },
+    { id: 'dall', name: '三重梦境', desc: '同一天完成三种每日挑战', ok: (profile.progress.daily.cleared ?? []).some((d) => (profile.progress.daily.quizCleared ?? []).includes(d) && (profile.progress.daily.memoryCleared ?? []).includes(d)) },
+    { id: 'q10', name: '初级探员', desc: '档案指认累计答对 10 题', ok: quiz.correct >= 10 },
+    { id: 'qscore', name: '神探', desc: '档案指认单局 1500 分', ok: quiz.bestScore >= 1500 },
+    { id: 'm1', name: '幕布初开', desc: '完成一局红房间翻牌', ok: memWins >= 1 },
+    { id: 'm3', name: '记忆如网', desc: '翻牌通关 3 种难度', ok: memSizes >= 3 },
+  ];
+
+  const got = achievements.filter((a) => a.ok).length;
+
+  return (
+    <div className="screen case-screen" style={{ ['--accent' as string]: '#c8283a', ['--glow' as string]: '#ff5a5a' }}>
+      <div className="topbar">
+        <button className="btn sm" onClick={onBack}>← 返回</button>
+        <h2>案件总览</h2>
+        <div style={{ flex: 1 }} />
+        <div className="stat" style={{ letterSpacing: '.15em' }}>成就 <b style={{ color: '#ffd9a8' }}>{got}</b> / {achievements.length}</div>
+      </div>
+
+      <div className="case-body">
+        <div className="case-grid">
+          <section className="case-card">
+            <div className="eyebrow">LINK MATCH · 连连看</div>
+            <div className="case-big">{clearedLevels} <span className="case-big-sub">/ {LEVELS.length} 关</span></div>
+            <div className="case-line"><span>累计星星</span><b>{totalStars} / {LEVELS.length * 3}</b></div>
+            <div className="case-bar"><i style={{ width: `${(clearedLevels / LEVELS.length) * 100}%` }} /></div>
+          </section>
+
+          <section className="case-card">
+            <div className="eyebrow">DAILY · 每日挑战</div>
+            <div className="case-big">{streak} <span className="case-big-sub">天连连看连续</span></div>
+            <div className="case-line"><span>历史最长</span><b>{profile.progress.daily.longest} 天</b></div>
+            <div className="case-line"><span>今日连连看</span><b>{dailyDoneOn(profile.progress.daily, today) ? '已完成' : '未完成'}</b></div>
+            <div className="case-line"><span>今日指认</span><b>{dailyQuizDoneOn(profile.progress.daily, today) ? '已完成' : '未完成'}</b></div>
+            <div className="case-line"><span>今日翻牌</span><b>{dailyMemoryDoneOn(profile.progress.daily, today) ? '已完成' : '未完成'}</b></div>
+          </section>
+
+          <section className="case-card">
+            <div className="eyebrow">CASE FILE · 档案指认</div>
+            <div className="case-big">{quiz.bestScore} <span className="case-big-sub">最高分</span></div>
+            <div className="case-line"><span>最长连对</span><b>{quiz.bestStreak}</b></div>
+            <div className="case-line"><span>累计答对</span><b>{quiz.correct} / {quiz.rounds}</b></div>
+            <div className="case-line"><span>正确率</span><b>{quiz.rounds > 0 ? Math.round((quiz.correct / quiz.rounds) * 100) : 0}%</b></div>
+          </section>
+
+          <section className="case-card">
+            <div className="eyebrow">MEMORY · 红房间翻牌</div>
+            <div className="case-big">{memWins} <span className="case-big-sub">次通关</span></div>
+            <div className="case-line"><span>累计局数</span><b>{mem?.games ?? 0}</b></div>
+            <div className="case-line"><span>通关难度</span><b>{memSizes} / 3</b></div>
+            {Object.entries(mem?.best ?? {}).length > 0 && (
+              <div className="case-mem-best">
+                {Object.entries(mem?.best ?? {}).map(([k, v]) => (
+                  <span key={k} className="tag">{k} · {v.moves}步 · {'★'.repeat(v.stars)}{'☆'.repeat(3 - v.stars)}</span>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+
+        <section className="case-card case-collection">
+          <div className="case-card-head">
+            <div>
+              <div className="eyebrow">COLLECTION · 角色收录</div>
+              <div className="case-big">{seenN} <span className="case-big-sub">/ {CHARACTERS.length} 位</span></div>
+            </div>
+            <div className="case-pct">{Math.round((seenN / CHARACTERS.length) * 100)}%</div>
+          </div>
+          <div className="case-bar"><i style={{ width: `${(seenN / CHARACTERS.length) * 100}%` }} /></div>
+          <div className="case-uni-list">
+            {byUni.map((u) => (
+              <div key={u.id} className="case-uni-row">
+                <span className="case-uni-name" style={{ color: UNI[u.id].color }}>{u.zh}</span>
+                <div className="case-uni-bar"><i style={{ width: `${(u.have / u.total) * 100}%`, background: UNI[u.id].color }} /></div>
+                <span className="case-uni-count">{u.have}/{u.total}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="case-card">
+          <div className="eyebrow">ACHIEVEMENTS · 成就</div>
+          <div className="case-ach-grid">
+            {achievements.map((a) => (
+              <div key={a.id} className={'case-ach' + (a.ok ? ' ok' : '')}>
+                <div className="case-ach-mark">{a.ok ? '◆' : '◇'}</div>
+                <div>
+                  <div className="case-ach-name">{a.name}</div>
+                  <div className="case-ach-desc">{a.desc}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

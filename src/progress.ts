@@ -21,15 +21,38 @@ export interface LevelRecord {
 }
 
 export interface DailyState {
-  streak: number; // 截至最近一次通关的连续天数
-  longest: number; // 历史最长连续天数
+  streak: number; // 截至最近一次通关的连续天数（连连看每日）
+  longest: number; // 历史最长连续天数（连连看每日）
   last: string | null; // 最近一次完成每日挑战的日期（YYYY-MM-DD）
-  cleared: string[]; // 完成过的日期（按时间顺序，最多 MAX_DAILY_HISTORY 条）
+  cleared: string[]; // 连连看每日完成过的日期（按时间顺序，最多 MAX_DAILY_HISTORY 条）
+  quizCleared?: string[]; // 档案指认每日完成过的日期
+  memoryCleared?: string[]; // 翻牌每日完成过的日期
+}
+
+export interface QuizState {
+  bestScore: number;
+  bestStreak: number;
+  rounds: number;
+  correct: number;
+}
+
+export interface MemoryBest {
+  moves: number;
+  seconds: number;
+  stars: number;
+}
+
+export interface MemoryState {
+  best: Record<string, MemoryBest>;
+  games: number;
+  wins: number;
 }
 
 export interface Progress {
   levels: Record<number, LevelRecord>;
   daily: DailyState;
+  quiz: QuizState;
+  memory: MemoryState;
 }
 
 export interface ResultInput {
@@ -54,9 +77,13 @@ export const emptyLevelRecord = (): LevelRecord => ({
   bestTimeLeft: 0,
 });
 
-export const emptyDaily = (): DailyState => ({ streak: 0, longest: 0, last: null, cleared: [] });
+export const emptyDaily = (): DailyState => ({ streak: 0, longest: 0, last: null, cleared: [], quizCleared: [], memoryCleared: [] });
 
-export const emptyProgress = (): Progress => ({ levels: {}, daily: emptyDaily() });
+export const emptyQuiz = (): QuizState => ({ bestScore: 0, bestStreak: 0, rounds: 0, correct: 0 });
+
+export const emptyMemory = (): MemoryState => ({ best: {}, games: 0, wins: 0 });
+
+export const emptyProgress = (): Progress => ({ levels: {}, daily: emptyDaily(), quiz: emptyQuiz(), memory: emptyMemory() });
 
 /** 记录一局的结果，返回新的进度（不修改原对象） */
 export function applyResult(p: Progress, r: ResultInput): Progress {
@@ -86,6 +113,7 @@ export function markDaily(d: DailyState, date: string): DailyState {
   if (d.last !== null && dayDiff(d.last, date) <= 0) return d;
   const streak = d.last !== null && dayDiff(d.last, date) === 1 ? d.streak + 1 : 1;
   return {
+    ...d,
     streak,
     longest: Math.max(d.longest, streak),
     last: date,
@@ -101,6 +129,75 @@ export function currentStreak(d: DailyState, today: string): number {
 }
 
 export const dailyDoneOn = (d: DailyState, today: string): boolean => d.last === today;
+
+export function markDailyQuiz(d: DailyState, date: string): DailyState {
+  if (!isDateKey(date)) return d;
+  const list = d.quizCleared ?? [];
+  if (list.includes(date)) return d;
+  return { ...d, quizCleared: [...list, date].slice(-MAX_DAILY_HISTORY) };
+}
+
+export function markDailyMemory(d: DailyState, date: string): DailyState {
+  if (!isDateKey(date)) return d;
+  const list = d.memoryCleared ?? [];
+  if (list.includes(date)) return d;
+  return { ...d, memoryCleared: [...list, date].slice(-MAX_DAILY_HISTORY) };
+}
+
+export const dailyQuizDoneOn = (d: DailyState, today: string): boolean => (d.quizCleared ?? []).includes(today);
+export const dailyMemoryDoneOn = (d: DailyState, today: string): boolean => (d.memoryCleared ?? []).includes(today);
+
+export interface QuizResultInput {
+  score: number;
+  streak: number;
+  rounds: number;
+  correct: number;
+}
+
+export function applyQuizResult(p: Progress, r: QuizResultInput): Progress {
+  const prev = p.quiz ?? emptyQuiz();
+  return {
+    ...p,
+    quiz: {
+      bestScore: Math.max(prev.bestScore, Math.floor(num(r.score))),
+      bestStreak: Math.max(prev.bestStreak, Math.floor(num(r.streak))),
+      rounds: prev.rounds + Math.max(0, Math.floor(num(r.rounds))),
+      correct: prev.correct + Math.max(0, Math.floor(num(r.correct))),
+    },
+  };
+}
+
+export interface MemoryResultInput {
+  size: string;
+  won: boolean;
+  moves: number;
+  seconds: number;
+  stars: number;
+}
+
+export function applyMemoryResult(p: Progress, r: MemoryResultInput): Progress {
+  const prev = p.memory ?? emptyMemory();
+  const best = { ...prev.best };
+  if (r.won) {
+    const cur = best[r.size];
+    const next: MemoryBest = {
+      moves: Math.max(0, Math.floor(num(r.moves))),
+      seconds: Math.max(0, Math.floor(num(r.seconds))),
+      stars: Math.max(0, Math.min(3, Math.floor(num(r.stars)))),
+    };
+    if (!cur || next.stars > cur.stars || (next.stars === cur.stars && next.moves < cur.moves) || (next.stars === cur.stars && next.moves === cur.moves && next.seconds < cur.seconds)) {
+      best[r.size] = next;
+    }
+  }
+  return {
+    ...p,
+    memory: {
+      best,
+      games: prev.games + 1,
+      wins: prev.wins + (r.won ? 1 : 0),
+    },
+  };
+}
 
 /** 收藏统计：总体与每个宇宙的收录进度 */
 export interface CollectionStat {
@@ -187,12 +284,49 @@ function normalizeDaily(x: unknown): DailyState {
   if (!x || typeof x !== 'object') return emptyDaily();
   const o = x as Record<string, unknown>;
   const cleared = Array.isArray(o.cleared) ? o.cleared.filter(isDateKey) : [];
+  const quizCleared = Array.isArray(o.quizCleared) ? o.quizCleared.filter(isDateKey) : [];
+  const memoryCleared = Array.isArray(o.memoryCleared) ? o.memoryCleared.filter(isDateKey) : [];
   const last = isDateKey(o.last) ? o.last : null;
   return {
     streak: Math.floor(num(o.streak)),
     longest: Math.floor(num(o.longest)),
     last,
     cleared: cleared.slice(-MAX_DAILY_HISTORY),
+    quizCleared: quizCleared.slice(-MAX_DAILY_HISTORY),
+    memoryCleared: memoryCleared.slice(-MAX_DAILY_HISTORY),
+  };
+}
+
+function normalizeQuiz(x: unknown): QuizState {
+  if (!x || typeof x !== 'object') return emptyQuiz();
+  const o = x as Record<string, unknown>;
+  return {
+    bestScore: Math.floor(num(o.bestScore)),
+    bestStreak: Math.floor(num(o.bestStreak)),
+    rounds: Math.floor(num(o.rounds)),
+    correct: Math.floor(num(o.correct)),
+  };
+}
+
+function normalizeMemory(x: unknown): MemoryState {
+  if (!x || typeof x !== 'object') return emptyMemory();
+  const o = x as Record<string, unknown>;
+  const best: Record<string, MemoryBest> = {};
+  if (o.best && typeof o.best === 'object') {
+    for (const [k, v] of Object.entries(o.best as Record<string, unknown>)) {
+      if (!v || typeof v !== 'object') continue;
+      const r = v as Record<string, unknown>;
+      best[k] = {
+        moves: Math.floor(num(r.moves)),
+        seconds: Math.floor(num(r.seconds)),
+        stars: Math.max(0, Math.min(3, Math.floor(num(r.stars)))),
+      };
+    }
+  }
+  return {
+    best,
+    games: Math.floor(num(o.games)),
+    wins: Math.floor(num(o.wins)),
   };
 }
 
@@ -223,5 +357,7 @@ export function normalizeProgress(
     levels[id] = { ...emptyLevelRecord(), attempts: clears, clears, bestStars: stars, bestScore: score };
   }
   const daily = normalizeDaily((raw as Progress | undefined)?.daily);
-  return { levels, daily };
+  const quiz = normalizeQuiz((raw as Progress | undefined)?.quiz);
+  const memory = normalizeMemory((raw as Progress | undefined)?.memory);
+  return { levels, daily, quiz, memory };
 }

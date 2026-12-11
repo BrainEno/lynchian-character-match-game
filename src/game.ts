@@ -608,12 +608,12 @@ export interface Run {
   carried: Bank; // 本局开局时从结转库带入的道具
 }
 
-export function newRun(level: Level, bank: Bank = EMPTY_BANK): Run {
-  const grid = buildGrid(level);
+export function newRun(level: Level, bank: Bank = EMPTY_BANK, grid?: Grid): Run {
+  const g = grid ?? buildGrid(level);
   const total = levelTime(level);
   return {
     levelId: level.id,
-    grid,
+    grid: g,
     timeLeft: total,
     totalTime: total,
     score: 0,
@@ -623,7 +623,7 @@ export function newRun(level: Level, bank: Bank = EMPTY_BANK): Run {
     shuffles: level.shuffles + bank.shuffles,
     coffee: level.coffee + bank.coffee,
     pairsDone: 0,
-    pairsTotal: countTiles(grid) / 2,
+    pairsTotal: countTiles(g) / 2,
     mistakes: 0,
     found: [],
     carried: { ...bank },

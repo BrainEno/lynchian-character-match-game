@@ -26,6 +26,8 @@ import {
   type Tile,
 } from './game';
 import { writeRun, type Save } from './storage';
+import { applyResult } from './progress';
+import { dateKey } from './daily';
 import { SettingsPanel } from './SettingsPanel';
 
 interface Props {
@@ -36,6 +38,8 @@ interface Props {
   onExit: () => void;
   onNext: (id: number) => void;
   onRetry: () => void;
+  dailyKey?: string;
+  dailyGrid?: Grid;
 }
 
 type Phase = 'intro' | 'play' | 'pause' | 'won' | 'lost';
@@ -74,6 +78,14 @@ export const mechanics = (l: Level) => {
 const fmt = (s: number) => {
   const v = Math.max(0, Math.ceil(s));
   return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;
+};
+
+const buzz = (ms: number | number[]) => {
+  try {
+    navigator.vibrate?.(ms);
+  } catch {
+    /* unsupported */
+  }
 };
 
 function jag(points: [number, number][]): string {
@@ -142,8 +154,11 @@ const TileView = memo(function TileView({ tile, x, y, w, h, sel, hint, warn, sha
 
 /** 触屏按下角色名的显示时长（毫秒） */
 const FLASH_MS = 1800;
-/** 自适应卡片的最小宽度（像素） */
-const MIN_FIT = 18;
+/** 自适应卡片宽度上下限（像素）。触屏设备下限更高，避免卡片小到点不准。 */
+const FIT_MIN_TOUCH = 30;
+const FIT_MIN_TOUCH_WIDE = 34;
+const FIT_MIN_MOUSE = 24;
+const FIT_MAX = 110;
 
 interface Ghost {
   key: number;
@@ -152,17 +167,18 @@ interface Ghost {
   c: number;
 }
 
-export default function Game({ levelId, resume, profile, onProfile, onExit, onNext, onRetry }: Props) {
+export default function Game({ levelId, resume, profile, onProfile, onExit, onNext, onRetry, dailyKey, dailyGrid }: Props) {
   const level = LEVELS[levelId - 1];
   const uni = UNI[level.theme];
   const settings = profile.settings;
+  const isDaily = !!dailyKey;
 
   const [run, setRun] = useState<Run>(() => {
     if (resume) {
       syncIds(resume.grid);
       return resume;
     }
-    return newRun(level, profile.bank ?? EMPTY_BANK);
+    return newRun(level, isDaily ? EMPTY_BANK : (profile.bank ?? EMPTY_BANK), dailyGrid);
   });
   const runRef = useRef(run);
   runRef.current = run;
@@ -230,12 +246,13 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     const ids = timeouts.current;
     return () => {
       ids.forEach((i) => clearTimeout(i));
+      if (isDaily) return;
       const ph = phaseRef.current;
       if (!discard.current && (ph === 'play' || ph === 'pause') && runRef.current.timeLeft > 0 && countTiles(runRef.current.grid) > 0) {
         writeRun(runRef.current);
       }
     };
-  }, []);
+  }, [isDaily]);
 
   /* ----- 尺寸自适应（布局阶段同步测量，避免首帧用默认尺寸渲染后再滑动） ----- */
   useLayoutEffect(() => {
@@ -250,20 +267,27 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
 
   const { cols, rows } = level;
   const fit = useMemo(() => {
-    const s1 = (area.w - 16) / (cols + 0.9) - 4;
-    const s2 = ((area.h - 16) / (rows + 0.9) - 4) / 1.2;
-    // 下限 18px：竖屏手机上 14 列的关卡在 ~380px 宽内只能放下约 24px 的卡片，旧的 28px 下限会把棋盘撑出屏幕
-    return Math.max(MIN_FIT, Math.min(120, Math.floor(Math.min(s1, s2))));
+    // 按实际布局公式反推可容纳的卡片宽度（gap/pad 见下方 G 的计算）。
+    const availW = area.w - 12;
+    const availH = area.h - 12;
+    const s1 = (availW + 3) / (cols + 0.9) - 3;
+    const s2 = ((availH + 3) / (rows + 0.9) - 3) / 1.2;
+    const raw = Math.floor(Math.min(s1, s2));
+    // 触屏设备：宁可让棋盘可滚动，也不把卡片缩到手指点不准的尺寸。
+    const coarse = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+    const minFit = coarse ? (area.w >= 400 ? FIT_MIN_TOUCH_WIDE : FIT_MIN_TOUCH) : FIT_MIN_MOUSE;
+    return Math.max(minFit, Math.min(FIT_MAX, raw));
   }, [area, cols, rows]);
   const size = settings.auto ? fit : settings.cardSize;
   const G = useMemo(() => {
     const w = size;
     const h = Math.round(size * 1.2);
-    const gap = Math.max(3, Math.round(size * 0.07));
+    // 小卡片时收紧间距与边距，给窄屏手机多留一点可用空间
+    const gap = size <= 34 ? 2 : Math.max(3, Math.round(size * 0.07));
     const pw = w + gap;
     const ph = h + gap;
-    const padX = Math.round(pw * 0.5);
-    const padY = Math.round(ph * 0.5);
+    const padX = Math.max(10, Math.round(pw * (size <= 40 ? 0.42 : 0.5)));
+    const padY = Math.max(10, Math.round(ph * (size <= 40 ? 0.42 : 0.5)));
     return { w, h, gap, pw, ph, padX, padY, W: cols * pw - gap + padX * 2, H: rows * ph - gap + padY * 2 };
   }, [size, cols, rows]);
   const Gref = useRef(G);
@@ -277,7 +301,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       if (cur.timeLeft - 0.25 <= 0) {
         setRun({ ...cur, timeLeft: 0, combo: 0 });
         setPhase('lost');
-        writeRun(null);
+        if (!isDaily) writeRun(null);
         audio.lose();
         return;
       }
@@ -336,7 +360,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         }
       }
       tickN.current++;
-      if (tickN.current % 20 === 0) writeRun(runRef.current);
+      if (!isDaily && tickN.current % 20 === 0) writeRun(runRef.current);
     }, 250);
     return () => clearInterval(id);
   }, [phase, level.drift, level.blackout, later]);
@@ -368,9 +392,10 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
 
   // 持久化棋盘
   useEffect(() => {
+    if (isDaily) return;
     if (phase === 'play' || phase === 'pause') writeRun(run);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [run.grid, phase]);
+  }, [run.grid, phase, isDaily]);
 
   // 无路可走时自动洗牌
   useEffect(() => {
@@ -402,19 +427,48 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         coffee: Math.min(BANK_CAP, r.coffee),
       };
       setResult({ stars, bonus, score, found: r.found, carry });
-      writeRun(null);
-      onProfile((p) => ({
-        ...p,
-        unlocked: Math.max(p.unlocked, Math.min(LEVELS.length, levelId + 1)),
-        stars: { ...p.stars, [levelId]: Math.max(p.stars[levelId] || 0, stars) },
-        best: { ...p.best, [levelId]: Math.max(p.best[levelId] || 0, score) },
-        plays: p.plays + 1,
-        bank: carry,
-      }));
+      if (!isDaily) writeRun(null);
+      const today = dailyKey ?? dateKey();
+      onProfile((p) => {
+        if (isDaily && dailyKey) {
+          return {
+            ...p,
+            plays: p.plays + 1,
+            progress: applyResult(p.progress, {
+              levelId,
+              won: true,
+              stars,
+              score,
+              maxCombo: r.maxCombo,
+              timeLeft: r.timeLeft,
+              date: today,
+              daily: true,
+            }),
+          };
+        }
+        return {
+          ...p,
+          unlocked: Math.max(p.unlocked, Math.min(LEVELS.length, levelId + 1)),
+          stars: { ...p.stars, [levelId]: Math.max(p.stars[levelId] || 0, stars) },
+          best: { ...p.best, [levelId]: Math.max(p.best[levelId] || 0, score) },
+          plays: p.plays + 1,
+          bank: carry,
+          progress: applyResult(p.progress, {
+            levelId,
+            won: true,
+            stars,
+            score,
+            maxCombo: r.maxCombo,
+            timeLeft: r.timeLeft,
+            date: today,
+            daily: false,
+          }),
+        };
+      });
       audio.win();
       setPhase('won');
     },
-    [levelId, onProfile],
+    [levelId, onProfile, isDaily, dailyKey],
   );
 
   /* ----- 点击 ----- */
@@ -453,6 +507,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         later(() => setShakeIds([]), 380);
         setSel(null);
         audio.fail();
+        buzz([15, 40, 15]);
         setRun((x) => ({ ...x, combo: 0, mistakes: x.mistakes + 1, timeLeft: Math.max(0, x.timeLeft - MISTAKE_PENALTY) }));
         setNotice(`错误连接 · −${MISTAKE_PENALTY} 秒`);
         later(() => setNotice(null), 1200);
@@ -476,6 +531,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       const combo = now - lastMatch.current < 6000 ? r.combo + 1 : 1;
       lastMatch.current = now;
       audio.match(combo);
+      buzz(combo >= 4 ? [10, 20, 18] : 12);
 
       let grid: Grid = r.grid.map((row) => row.slice());
       grid[sp[0]][sp[1]] = null;
@@ -516,6 +572,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     if (!a || !b) return;
     setHintIds([a.id, b.id]);
     audio.hint();
+    buzz(8);
     later(() => setHintIds([]), 2800);
     setRun((r) => ({ ...r, hints: r.hints - 1 }));
   };
@@ -546,29 +603,32 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   return (
     <div className="screen game" style={{ ['--accent' as string]: uni.color, ['--glow' as string]: uni.glow }}>
       <div className="hud">
-        <button className="btn sm" onClick={onExit} aria-label="返回">
-          ← 离开
+        <button className="btn sm hud-back" onClick={onExit} aria-label="返回">
+          <span className="hud-back-full">← 离开</span>
+          <span className="hud-back-short">←</span>
         </button>
         <div className="lvname">
-          第 {level.id} 关 · {level.zh}
+          <span className="lvname-id">{isDaily ? '每日挑战' : `第 ${level.id} 关`}</span>
+          <span className="lvname-sep"> · </span>
+          <span className="lvname-zh">{level.zh}</span>
         </div>
-        <div style={{ flex: 1 }} />
+        <div className="hud-spacer" />
         {run.combo > 1 && (
           <div className="combo" key={run.combo}>
             连击 ×{Math.min(run.combo, COMBO_CAP)}
           </div>
         )}
-        <div className="stat">
-          得分 <b>{run.score}</b>
+        <div className="stat stat-score">
+          <span className="stat-label">得分 </span><b>{run.score}</b>
         </div>
-        <div className="stat">
-          剩余 <b>{run.pairsTotal - run.pairsDone}</b> 对
+        <div className="stat stat-pairs">
+          <span className="stat-label">剩余 </span><b>{run.pairsTotal - run.pairsDone}</b><span className="stat-label"> 对</span>
         </div>
-        <div className="stat">
+        <div className="stat stat-time">
           <b>{fmt(run.timeLeft)}</b>
         </div>
         <button className="btn sm" onClick={() => setShowSettings((s) => !s)} aria-label="设置">
-          ⚙ 设置
+          <span className="hud-gear">⚙</span><span className="hud-gear-label"> 设置</span>
         </button>
         <button className="btn sm" onClick={() => setPhase((p) => (p === 'play' ? 'pause' : p))} disabled={phase !== 'play'}>
           ❚❚
@@ -581,7 +641,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       </div>
       {showSettings && (
         <div className="pop">
-          <SettingsPanel profile={profile} onProfile={onProfile} />
+          <SettingsPanel profile={profile} onProfile={onProfile} currentSize={size} />
         </div>
       )}
       {dark && <div className="darkbanner">— 停 电 —</div>}
@@ -626,6 +686,11 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           )}
         </div>
       </div>
+      {(G.W > area.w + 8 || G.H > area.h + 8) && (phase === 'play' || phase === 'pause') && (
+        <div className="scroll-hint" aria-hidden="true">
+          {G.W > area.w + 8 && G.H > area.h + 8 ? '↔ 可滑动查看完整棋盘 ↕' : G.W > area.w + 8 ? '← 左右滑动查看完整棋盘 →' : '↑↓ 上下滑动查看完整棋盘'}
+        </div>
+      )}
 
       <div className="dock">
         <button className="btn sm" onClick={useHint} disabled={phase !== 'play' || run.hints <= 0}>
@@ -637,14 +702,19 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         <button className="btn sm" onClick={useCoffee} disabled={phase !== 'play' || run.coffee <= 0}>
           ☕ 好咖啡<span className="n">{run.coffee}</span>
         </button>
-        <div className="hovername">{hoverChar ? `${hoverChar.zh} · ${hoverChar.en}` : ''}</div>
+        <div className="hovername">{hoverChar ? `${hoverChar.zh} · ${hoverChar.en}` : <span className="hover-hint">点按卡片查看角色名</span>}</div>
         <div className="sizer">
-          卡片
-          <input type="range" min={30} max={120} value={size} onChange={(e) => setSize(+e.target.value)} aria-label="卡片大小" />
-          <span style={{ width: 34 }}>{size}</span>
+          <span className="sizer-label">卡片</span>
+          <input type="range" min={24} max={110} value={size} onChange={(e) => setSize(+e.target.value)} aria-label="卡片大小" />
+          <span className="sizer-val">{size}</span>
           <button
             className="btn sm"
-            onClick={() => onProfile((p) => ({ ...p, settings: { ...p.settings, auto: !p.settings.auto } }))}
+            onClick={() =>
+              onProfile((p) => ({
+                ...p,
+                settings: { ...p.settings, auto: !p.settings.auto, cardSize: p.settings.auto ? size : p.settings.cardSize },
+              }))
+            }
             style={settings.auto ? { borderColor: uni.glow } : undefined}
           >
             自适应
@@ -667,15 +737,16 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       {phase === 'intro' && (
         <div className="overlay">
           <div className="panel">
-            <div className="eyebrow">LEVEL {String(level.id).padStart(2, '0')} / {LEVELS.length}</div>
-            <h2>{level.zh}</h2>
+            <div className="eyebrow">{isDaily ? `DAILY CASE · ${dailyKey}` : `LEVEL ${String(level.id).padStart(2, '0')} / ${LEVELS.length}`}</div>
+            <h2>{isDaily ? `今日梦境：${level.zh}` : level.zh}</h2>
             <div className="sub">{level.en}</div>
             <p>{level.blurb}</p>
             <div className="found-row" style={{ marginTop: 0 }}>
+              {isDaily && <span className="tag bank">每日挑战</span>}
               {mechanics(level).length === 0 ? <span className="tag">经典规则</span> : mechanics(level).map((m) => <span className="tag" key={m}>{m}</span>)}
               <span className="tag">限时 {fmt(run.totalTime)}</span>
               {guests.length > 0 && <span className="tag guest">跨宇宙客串 · {guests.map((u) => UNI[u].zh).join('、')}</span>}
-              {carried.hints + carried.shuffles + carried.coffee > 0 && (
+              {!isDaily && carried.hints + carried.shuffles + carried.coffee > 0 && (
                 <span className="tag bank">
                   结转
                   {carried.hints > 0 && ` 提示+${carried.hints}`}
@@ -711,13 +782,13 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             <p>画面被红幕遮住了。准备好之后，继续。</p>
             <div className="row">
               <button className="btn" onClick={onExit}>
-                保存并离开
+                {isDaily ? '离开' : '保存并离开'}
               </button>
               <button
                 className="btn"
                 onClick={() => {
                   discard.current = true;
-                  writeRun(null);
+                  if (!isDaily) writeRun(null);
                   onRetry();
                 }}
               >
@@ -739,8 +810,8 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       {phase === 'won' && result && (
         <div className="overlay">
           <div className="panel">
-            <div className="eyebrow">COMPLETE</div>
-            <h2>过关</h2>
+            <div className="eyebrow">{isDaily ? 'DAILY CASE COMPLETE' : 'COMPLETE'}</div>
+            <h2>{isDaily ? '今日梦境已破' : '过关'}</h2>
             <div className="bigstar stars">
               {[1, 2, 3].map((i) => (
                 <span key={i} className={i <= result.stars ? '' : 'off'}>
@@ -755,11 +826,17 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                 时间奖励 +{result.bonus} · 最高连击 ×{Math.min(run.maxCombo, COMBO_CAP)} · 失误 {run.mistakes} 次（每次 −{MISTAKE_PENALTY} 秒）
               </span>
             </p>
-            <div className="carry-note">
-              {result.carry.hints + result.carry.shuffles + result.carry.coffee > 0
-                ? `下一关结转：提示 ${result.carry.hints} · 洗牌 ${result.carry.shuffles} · 咖啡 ${result.carry.coffee}`
-                : '本关道具已用完，下一关不结转'}
-            </div>
+            {isDaily ? (
+              <div className="carry-note">
+                今日挑战已记录。明天会出现新的梦境。
+              </div>
+            ) : (
+              <div className="carry-note">
+                {result.carry.hints + result.carry.shuffles + result.carry.coffee > 0
+                  ? `下一关结转：提示 ${result.carry.hints} · 洗牌 ${result.carry.shuffles} · 咖啡 ${result.carry.coffee}`
+                  : '本关道具已用完，下一关不结转'}
+              </div>
+            )}
             {result.found.length > 0 && (
               <>
                 <div className="eyebrow">本关新收录的角色</div>
@@ -774,12 +851,12 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             )}
             <div className="row">
               <button className="btn" onClick={onExit}>
-                关卡
+                {isDaily ? '返回' : '关卡'}
               </button>
               <button className="btn" onClick={onRetry}>
                 再玩一次
               </button>
-              {levelId < LEVELS.length ? (
+              {!isDaily && (levelId < LEVELS.length ? (
                 <button className="btn primary" onClick={() => onNext(levelId + 1)}>
                   下一关 →
                 </button>
@@ -787,7 +864,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                 <button className="btn primary" onClick={onExit}>
                   通关 · 返回
                 </button>
-              )}
+              ))}
             </div>
           </div>
         </div>
@@ -800,7 +877,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             <p>钟声停了。剩下 {run.pairsTotal - run.pairsDone} 对没有连上。<br />“我们都在梦里。”再试一次吧。</p>
             <div className="row">
               <button className="btn" onClick={onExit}>
-                关卡
+                {isDaily ? '返回' : '关卡'}
               </button>
               <button className="btn primary" onClick={onRetry}>
                 再试一次

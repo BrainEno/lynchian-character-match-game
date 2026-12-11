@@ -1,6 +1,12 @@
 # 红房间连连看 · The Red Room Link
 
-一款以大卫·林奇作品氛围为灵感的角色连连看小游戏。通过连接两张相同的角色卡片清空棋盘，在 **30 个关卡**中体验不同的棋盘形状与机制，并逐步收集 **70 位角色**。
+一款以大卫·林奇作品氛围为灵感的角色主题小游戏合集。以红房间 / Twin Peaks 等作品的视觉与声音元素为底色，在同一个应用里收纳多种小游戏模式。
+
+- **连连看（主线）**：连接两张相同的角色卡片清空棋盘，在 **30 个关卡**中体验不同的棋盘形状与机制，并逐步收集 **70 位角色**。
+- **今日梦境（每日挑战）**：每天一张固定梦境棋盘（全员同日同盘），完成后记录连续挑战天数。
+- **档案指认（面孔测验）**：根据角色肖像、台词或作品信息辨认梦中人，连对加分，3 次失误出局。
+- **红房间翻牌（记忆）**：翻开红幕配对同一张面孔，按步数拿星，支持 4×3 / 4×4 / 4×6 难度。
+- **案件总览（成就）**：汇总关卡、每日、测验、翻牌与收藏进度，并展示成就徽章。
 
 - 🌐 **网页端**：可在浏览器中游玩，首次联网访问后即可**完全离线**使用（可“添加到主屏幕”像应用一样打开）。
 - 🖥️ **桌面端**：基于 [Tauri 2](https://tauri.app) 打包，Windows / macOS / Linux 安装包，**无需网络**。
@@ -128,6 +134,23 @@ npm run preview    # 在 http://localhost:4173 预览生产构建（会启用离
 | `npm test` | 运行单元测试（求解器、构造解、洗牌、提示、道具结转、关卡等） |
 | `npm run typecheck` | TypeScript 类型检查 |
 | `npm run icon` | 重新生成应用图标 `public/icon-512.png`（由 `scripts/make-icon.mjs` 绘制） |
+
+### Windows 一键脚本
+
+`scripts/windows/` 里提供了双击即可运行的 `.bat` 脚本，适合日常开发/测试：
+
+| 脚本 | 用途 |
+| --- | --- |
+| `start-web-dev.bat` | 启动网页开发服务器 |
+| `start-desktop-dev.bat` | 启动桌面端开发版（Tauri） |
+| `build-desktop-release.bat` | 构建桌面端安装包 |
+| `android-emulator-test.bat` | **一键在安卓模拟器上构建 / 安装 / 启动**（ADB） |
+| `android-web-preview.bat` | 在安卓设备浏览器里快速预览本地开发版（免 Android 构建链） |
+| `android-build-install-apk.bat` | 构建调试 APK 并安装到已连接设备 |
+| `android-logcat.bat` | 查看安卓日志 |
+| `check-env.bat` | 检查本机环境 |
+
+详细说明见 [`scripts/windows/README.md`](./scripts/windows/README.md)。
 
 ## 离线使用
 

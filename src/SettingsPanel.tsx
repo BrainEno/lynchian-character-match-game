@@ -4,9 +4,11 @@ import type { Save, Settings } from './storage';
 interface Props {
   profile: Save;
   onProfile: (f: (p: Save) => Save) => void;
+  /** 当前实际卡片尺寸（游戏内传入），关闭自适应时用它避免尺寸跳变 */
+  currentSize?: number;
 }
 
-export function SettingsPanel({ profile, onProfile }: Props) {
+export function SettingsPanel({ profile, onProfile, currentSize }: Props) {
   const s = profile.settings;
   const set = (patch: Partial<Settings>) => onProfile((p) => ({ ...p, settings: { ...p.settings, ...patch } }));
   return (
@@ -16,15 +18,18 @@ export function SettingsPanel({ profile, onProfile }: Props) {
         <span>大小 {s.auto ? '（自适应）' : s.cardSize + 'px'}</span>
         <input
           type="range"
-          min={30}
-          max={120}
+          min={24}
+          max={110}
           value={s.cardSize}
           onChange={(e) => set({ cardSize: +e.target.value, auto: false })}
         />
       </div>
       <div className="line">
         <span>自动适配屏幕</span>
-        <button className={'btn sm'} onClick={() => set({ auto: !s.auto })}>
+        <button
+          className={'btn sm'}
+          onClick={() => set({ auto: !s.auto, ...(s.auto && currentSize ? { cardSize: currentSize } : {}) })}
+        >
           {s.auto ? '已开启' : '已关闭'}
         </button>
       </div>

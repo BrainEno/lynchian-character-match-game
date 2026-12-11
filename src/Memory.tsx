@@ -1,0 +1,346 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { CHARACTERS, CHAR_MAP } from './data/characters';
+import { Portrait } from './art/Sprite';
+import { audio } from './audio';
+import { applyMemoryResult, markDailyMemory } from './progress';
+import { seededRand } from './rng';
+import type { Save } from './storage';
+
+interface SizeOption {
+  id: string;
+  cols: number;
+  rows: number;
+  pairs: number;
+  label: string;
+  sub: string;
+}
+
+const SIZES: SizeOption[] = [
+  { id: '4x3', cols: 4, rows: 3, pairs: 6, label: '轻松', sub: '4×3 · 6 对' },
+  { id: '4x4', cols: 4, rows: 4, pairs: 8, label: '标准', sub: '4×4 · 8 对' },
+  { id: '4x6', cols: 4, rows: 6, pairs: 12, label: '困难', sub: '4×6 · 12 对' },
+];
+
+type CardState = 'down' | 'up' | 'matched';
+
+interface MCard {
+  id: number;
+  char: string;
+  state: CardState;
+}
+
+interface Props {
+  profile: Save;
+  onProfile: (f: (p: Save) => Save) => void;
+  onBack: () => void;
+  dailyKey?: string;
+  dailySeed?: number;
+  dailySizeId?: SizeOption['id'];
+}
+
+const buzz = (ms: number | number[]) => {
+  try { navigator.vibrate?.(ms); } catch { /* unsupported */ }
+};
+
+function shuffle<T>(arr: T[], rand: () => number = Math.random): T[] {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function buildDeck(pairs: number, rand: () => number = Math.random): MCard[] {
+  const chars = shuffle(CHARACTERS, rand).slice(0, pairs).map((c) => c.id);
+  const deck = shuffle([...chars, ...chars], rand).map((char, i) => ({ id: i, char, state: 'down' as CardState }));
+  return deck;
+}
+
+function calcStars(moves: number, pairs: number): number {
+  if (moves <= Math.ceil(pairs * 1.6)) return 3;
+  if (moves <= Math.ceil(pairs * 2.2)) return 2;
+  return 1;
+}
+
+const fmt = (s: number) => {
+  const v = Math.max(0, Math.floor(s));
+  return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;
+};
+
+export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailySizeId }: Props) {
+  const isDaily = !!dailyKey;
+  const dailySize = isDaily ? (SIZES.find((s) => s.id === dailySizeId) ?? SIZES[1]) : null;
+  const initialSize = dailySize ?? SIZES[1];
+  const build = (pairs: number) => buildDeck(pairs, isDaily && dailySeed != null ? seededRand(dailySeed) : Math.random);
+  const [size, setSize] = useState<SizeOption>(initialSize);
+  const [phase, setPhase] = useState<'intro' | 'play' | 'won'>('intro');
+  const [cards, setCards] = useState<MCard[]>(() => build(initialSize.pairs));
+  const [flipped, setFlipped] = useState<number[]>([]);
+  const [moves, setMoves] = useState(0);
+  const [matchedPairs, setMatchedPairs] = useState(0);
+  const [seconds, setSeconds] = useState(0);
+  const [lock, setLock] = useState(false);
+  const [result, setResult] = useState<{ stars: number; moves: number; seconds: number; pairs: number } | null>(null);
+
+  const timerRef = useRef<number | null>(null);
+  const flipBackRef = useRef<number | null>(null);
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  const lockRef = useRef(lock);
+  lockRef.current = lock;
+
+  const clearTimer = useCallback(() => {
+    if (timerRef.current) { window.clearInterval(timerRef.current); timerRef.current = null; }
+  }, []);
+  const clearFlipBack = useCallback(() => {
+    if (flipBackRef.current) { window.clearTimeout(flipBackRef.current); flipBackRef.current = null; }
+  }, []);
+
+  useEffect(() => () => { clearTimer(); clearFlipBack(); }, [clearTimer, clearFlipBack]);
+
+  useEffect(() => {
+    if (phase !== 'play') { clearTimer(); return; }
+    timerRef.current = window.setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => clearTimer();
+  }, [phase, clearTimer]);
+
+  const start = useCallback((s: SizeOption = size) => {
+    clearTimer();
+    clearFlipBack();
+    const deck = buildDeck(s.pairs, isDaily && dailySeed != null ? seededRand(dailySeed) : Math.random);
+    setCards(deck);
+    setFlipped([]);
+    setMoves(0);
+    setMatchedPairs(0);
+    setSeconds(0);
+    setLock(false);
+    lockRef.current = false;
+    setResult(null);
+    setPhase('play');
+    audio.unlock();
+  }, [clearTimer, clearFlipBack, size, isDaily, dailySeed]);
+
+  const onFlip = (index: number) => {
+    if (phaseRef.current !== 'play' || lockRef.current) return;
+    const card = cards[index];
+    if (!card || card.state !== 'down') return;
+    if (flipped.includes(index)) return;
+
+    audio.select();
+    buzz(6);
+
+    const nextFlipped = [...flipped, index];
+    const nextCards = cards.map((c, i) => (i === index ? { ...c, state: 'up' as CardState } : c));
+    setCards(nextCards);
+    setFlipped(nextFlipped);
+
+    if (nextFlipped.length < 2) return;
+
+    // evaluate pair
+    const [a, b] = nextFlipped;
+    const ca = nextCards[a];
+    const cb = nextCards[b];
+    const isMatch = ca.char === cb.char;
+    const nextMoves = moves + 1;
+    setMoves(nextMoves);
+
+    if (isMatch) {
+      const nextMatched = matchedPairs + 1;
+      setMatchedPairs(nextMatched);
+      const matchedCards = nextCards.map((c, i) => (i === a || i === b ? { ...c, state: 'matched' as CardState } : c));
+      setCards(matchedCards);
+      setFlipped([]);
+      audio.match(Math.min(nextMatched, 8));
+      buzz([10, 20, 12]);
+
+      // mark seen
+      onProfile((p) => {
+        const seen = { ...p.seen };
+        let changed = false;
+        for (const id of [ca.char, cb.char]) {
+          if (!seen[id]) { seen[id] = 1; changed = true; }
+        }
+        return changed ? { ...p, seen } : p;
+      });
+
+      if (nextMatched >= size.pairs) {
+        clearTimer();
+        const stars = calcStars(nextMoves, size.pairs);
+        setResult({ stars, moves: nextMoves, seconds, pairs: size.pairs });
+        setPhase('won');
+        audio.win();
+        onProfile((p) => {
+          const next = applyMemoryResult(p.progress, {
+            size: size.id,
+            won: true,
+            moves: nextMoves,
+            seconds,
+            stars,
+          });
+          return {
+            ...p,
+            progress: isDaily && dailyKey ? { ...next, daily: markDailyMemory(next.daily, dailyKey) } : next,
+          };
+        });
+      }
+    } else {
+      setLock(true);
+      lockRef.current = true;
+      flipBackRef.current = window.setTimeout(() => {
+        setCards((cur) => cur.map((c, i) => (i === a || i === b ? { ...c, state: 'down' as CardState } : c)));
+        setFlipped([]);
+        setLock(false);
+        lockRef.current = false;
+        flipBackRef.current = null;
+      }, 750);
+    }
+  };
+
+  const onSizeChange = (s: SizeOption) => {
+    setSize(s);
+    setCards(buildDeck(s.pairs));
+    setFlipped([]);
+    setMoves(0);
+    setMatchedPairs(0);
+    setSeconds(0);
+    setLock(false);
+    lockRef.current = false;
+    setResult(null);
+    setPhase('intro');
+    clearTimer();
+    clearFlipBack();
+  };
+
+  const best = profile.progress.memory?.best?.[size.id];
+
+  return (
+    <div className="screen memory-screen" style={{ ['--accent' as string]: '#c8283a', ['--glow' as string]: '#ff5a5a' }}>
+      <div className="topbar">
+        <button className="btn sm" onClick={onBack}>← 返回</button>
+        <h2>{isDaily ? '每日翻牌' : '红房间翻牌'}</h2>
+        <div style={{ flex: 1 }} />
+        {phase === 'play' && (
+          <div className="quiz-hud">
+            <span className="stat">步数 <b>{moves}</b></span>
+            <span className="stat">配对 <b>{matchedPairs}</b>/{size.pairs}</span>
+            <span className="stat"><b>{fmt(seconds)}</b></span>
+          </div>
+        )}
+      </div>
+
+      <div className="memory-body">
+        {phase === 'intro' && (
+          <div className="panel memory-intro">
+            <div className="eyebrow">{isDaily ? `DAILY MEMORY · ${dailyKey}` : 'RED ROOM · MEMORY'}</div>
+            <h2>{isDaily ? '每日翻牌' : '红房间翻牌'}</h2>
+            <p>
+              {isDaily
+                ? <>今天的红幕已经固定。{size.sub}，同一组面孔，只属于今天。</>
+                : <>幕布后面藏着同一张面孔的两次出现。<br />翻开它们，记住它们，在它们消失之前再次找到它们。</>}
+            </p>
+            {isDaily ? (
+              <div className="found-row" style={{ marginTop: 0 }}>
+                <span className="tag">每日挑战</span>
+                <span className="tag">{size.label}</span>
+                <span className="tag">{size.sub}</span>
+              </div>
+            ) : (
+              <div className="memory-sizes">
+                {SIZES.map((s) => (
+                  <button
+                    key={s.id}
+                    className={'memory-size' + (s.id === size.id ? ' on' : '')}
+                    onClick={() => onSizeChange(s)}
+                  >
+                    <div className="memory-size-label">{s.label}</div>
+                    <div className="memory-size-sub">{s.sub}</div>
+                    {profile.progress.memory?.best?.[s.id] && (
+                      <div className="memory-size-best">
+                        {'★'.repeat(profile.progress.memory.best[s.id].stars)}{'☆'.repeat(3 - profile.progress.memory.best[s.id].stars)}
+                      </div>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+            {best && (
+              <p style={{ marginTop: 10, fontSize: '.85rem', opacity: .8 }}>
+                当前难度最佳：{best.moves} 步 · {fmt(best.seconds)} · {'★'.repeat(best.stars)}{'☆'.repeat(3 - best.stars)}
+              </p>
+            )}
+            <div className="row">
+              <button className="btn" onClick={onBack}>返回</button>
+              <button className="btn primary" onClick={() => start(size)}>{isDaily ? '开始今日翻牌' : '开始翻牌'}</button>
+            </div>
+          </div>
+        )}
+
+        {phase === 'play' && (
+          <div className="memory-stage">
+            <div className="memory-board-wrap">
+              <div className="memory-board" data-cols={size.cols} style={{ gridTemplateColumns: `repeat(${size.cols}, minmax(0, 1fr))` }}>
+                {cards.map((c, i) => {
+                  const up = c.state === 'up' || c.state === 'matched';
+                  const matched = c.state === 'matched';
+                  return (
+                    <button
+                      key={c.id}
+                      className={'mcard' + (up ? ' up' : '') + (matched ? ' matched' : '')}
+                      onClick={() => onFlip(i)}
+                      aria-label={up ? CHAR_MAP[c.char]?.zh : '翻开卡片'}
+                      disabled={c.state === 'matched'}
+                    >
+                      <div className="mcard-inner">
+                        <div className="mcard-face mcard-back" aria-hidden="true">
+                          <div className="mcard-back-eye" />
+                        </div>
+                        <div className="mcard-face mcard-front">
+                          <Portrait id={c.char} className="art" />
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="memory-footnote">
+              <span className="eyebrow">记住面孔。红幕会再合上。</span>
+            </div>
+          </div>
+        )}
+
+        {phase === 'won' && result && (
+          <div className="panel memory-result">
+            <div className="eyebrow">{isDaily ? 'DAILY MEMORY COMPLETE' : 'MEMORY COMPLETE'}</div>
+            <h2>{isDaily ? '今日幕布落下' : '幕布落下'}</h2>
+            <div className="bigstar stars">
+              {[1, 2, 3].map((i) => (
+                <span key={i} className={i <= result.stars ? '' : 'off'}>★</span>
+              ))}
+            </div>
+            <p>
+              用了 <b style={{ color: '#ffd9a8', fontSize: '1.2em' }}>{result.moves}</b> 步 · {fmt(result.seconds)}
+              <br />
+              <span style={{ fontSize: '.85em', opacity: 0.8 }}>
+                {result.pairs} 对全部配对完成
+              </span>
+            </p>
+            {isDaily ? (
+              <div className="carry-note">今日翻牌已记录。明天会换一张新的红幕。</div>
+            ) : best && (
+              <div className="carry-note">
+                最佳：{best.moves} 步 · {fmt(best.seconds)} · {'★'.repeat(best.stars)}{'☆'.repeat(3 - best.stars)}
+              </div>
+            )}
+            <div className="row">
+              {!isDaily && <button className="btn" onClick={() => { setPhase('intro'); }}>换个难度</button>}
+              <button className="btn" onClick={() => start(size)}>再来一次</button>
+              <button className="btn primary" onClick={onBack}>返回</button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

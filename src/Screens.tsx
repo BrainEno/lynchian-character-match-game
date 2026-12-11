@@ -6,6 +6,8 @@ import { mechanics } from './Game.tsx';
 import { SettingsPanel } from './SettingsPanel';
 import { guestCount, type Run } from './game';
 import type { Save } from './storage';
+import { dateKey, dailyPlan } from './daily';
+import { currentStreak, dailyDoneOn, dailyQuizDoneOn, dailyMemoryDoneOn } from './progress';
 
 const FLOATERS: { id: string; x: string; y: string; rot: number; d: number; s: number }[] = [
   { id: 'cooper', x: '5%', y: '12%', rot: -6, d: 0, s: 1 },
@@ -25,6 +27,12 @@ export function TitleScreen({
   interacted,
   onContinue,
   onStart,
+  onDaily,
+  onQuiz,
+  onQuizDaily,
+  onMemory,
+  onMemoryDaily,
+  onCase,
   onGallery,
   onReset,
 }: {
@@ -34,11 +42,25 @@ export function TitleScreen({
   interacted: boolean;
   onContinue: () => void;
   onStart: () => void;
+  onDaily: () => void;
+  onQuiz: () => void;
+  onQuizDaily: () => void;
+  onMemory: () => void;
+  onMemoryDaily: () => void;
+  onCase: () => void;
   onGallery: () => void;
   onReset: () => void;
 }) {
   const [showSet, setShowSet] = useState(false);
   const seenN = Object.keys(profile.seen).length;
+  const today = dateKey();
+  const daily = dailyPlan(today);
+  const dailyLevel = LEVELS.find((l) => l.id === daily.levelId);
+  const doneToday = dailyDoneOn(profile.progress.daily, today);
+  const quizDailyDone = dailyQuizDoneOn(profile.progress.daily, today);
+  const memoryDailyDone = dailyMemoryDoneOn(profile.progress.daily, today);
+  const streak = currentStreak(profile.progress.daily, today);
+  const quizBest = profile.progress.quiz?.bestScore ?? 0;
   return (
     <div className="screen" style={{ ['--accent' as string]: '#c8283a', ['--glow' as string]: '#ff5a5a' }}>
       <div className="curtain" style={{ position: 'absolute', inset: 0 }} />
@@ -60,8 +82,9 @@ export function TitleScreen({
           </div>
         ))}
       </div>
-      <div className="title-wrap">
-        <div className="eyebrow">A Lynchian Link-Up Puzzle</div>
+      <div className="title-scroll">
+        <div className="title-wrap">
+        <div className="eyebrow">A Lynchian Puzzle Collection</div>
         <h1 className="title-h" style={{ margin: '14px 0 0' }}>
           红房间
           <br />
@@ -69,7 +92,7 @@ export function TitleScreen({
         </h1>
         <div className="title-en">THE RED ROOM · LINK</div>
         <p style={{ marginTop: 22, color: '#f0d6c6', letterSpacing: '.12em', fontSize: '.95rem', textShadow: '0 0 8px #000' }}>
-          七十张面孔，{LEVELS.length} 个梦境，一条会拐弯的闪电。
+          七十张面孔，几种梦境，一条会拐弯的闪电。
         </p>
         <div className="menu">
           {savedRun && (
@@ -78,7 +101,39 @@ export function TitleScreen({
             </button>
           )}
           <button className={'btn' + (savedRun ? '' : ' primary')} onClick={onStart}>
-            选择关卡
+            连连看 · 关卡
+          </button>
+          <button className="btn" onClick={onDaily}>
+            今日梦境 · 每日连连看
+            <span className="btn-sub">
+              {doneToday ? `已完成 · 连续 ${streak} 天` : `${dailyLevel?.zh ?? `第 ${daily.levelId} 关`} · ${streak > 0 ? `连续 ${streak} 天` : '新挑战'}`}
+            </span>
+          </button>
+          <div className="menu-daily-row">
+            <button className="btn menu-daily-btn" onClick={onQuizDaily}>
+              每日指认
+              <span className="btn-sub">{quizDailyDone ? '已完成' : '5 题'}</span>
+            </button>
+            <button className="btn menu-daily-btn" onClick={onMemoryDaily}>
+              每日翻牌
+              <span className="btn-sub">{memoryDailyDone ? '已完成' : '今日一盘'}</span>
+            </button>
+          </div>
+          <button className="btn" onClick={onQuiz}>
+            档案指认 · 面孔测验
+            <span className="btn-sub">{quizBest > 0 ? `最高分 ${quizBest}` : '你认得出这些梦中人吗？'}</span>
+          </button>
+          <button className="btn" onClick={onMemory}>
+            红房间翻牌 · 记忆
+            <span className="btn-sub">{(() => {
+              const b = profile.progress.memory?.best ?? {};
+              const wins = Object.keys(b).length;
+              return wins > 0 ? `已通关 ${wins} 个难度` : '翻开红幕，记住面孔';
+            })()}</span>
+          </button>
+          <button className="btn" onClick={onCase}>
+            案件总览 · 成就
+            <span className="btn-sub">进度、收录、成就一页看完</span>
           </button>
           <button className="btn" onClick={onGallery}>
             收藏馆 · {seenN}/{CHARACTERS.length}
@@ -88,6 +143,7 @@ export function TitleScreen({
           </button>
         </div>
         {!interacted && <div style={{ marginTop: 18, opacity: 0.6, fontSize: '.78rem', letterSpacing: '.3em' }}>点击任意处 · 开启声音</div>}
+        </div>
       </div>
       <div className="chev" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 42, zIndex: 3, borderTop: '3px solid #000', opacity: 0.92 }} />
       {showSet && (
