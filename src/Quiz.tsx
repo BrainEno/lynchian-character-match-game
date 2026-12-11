@@ -6,13 +6,35 @@ import { applyQuizResult, markDailyQuiz } from './progress';
 import { seededRand } from './rng';
 import type { Save } from './storage';
 
-type Kind = 'who' | 'quote' | 'work';
+type Kind = 'who' | 'quote' | 'work' | 'pick-line';
+type ModeId = 'classic' | 'abyss' | 'flash';
+
+interface ModeDef {
+  id: ModeId;
+  label: string;
+  sub: string;
+  desc: string;
+  total: number;        // questions (Infinity-like handled by big number for flash)
+  roundTime: number;    // per-question seconds (0 = no per-question timer)
+  globalTime: number;   // total seconds (0 = no global timer)
+  lives: number;
+}
+
+const MODES: ModeDef[] = [
+  { id: 'classic', label: '经典', sub: '10 题 · 12 秒', desc: '10 道题，3 条命，稳稳指认。', total: 10, roundTime: 12, globalTime: 0, lives: 3 },
+  { id: 'flash',   label: '闪电', sub: '60 秒快答',   desc: '60 秒内答尽可能多，3 条命，手要快。', total: 999, roundTime: 0, globalTime: 60, lives: 3 },
+  { id: 'abyss',   label: '深渊', sub: '20 题 · 10 秒', desc: '20 道题，只有 2 条命，没有余裕。', total: 20, roundTime: 10, globalTime: 0, lives: 2 },
+];
+
+const MODE_MAP: Record<ModeId, ModeDef> = Object.fromEntries(MODES.map((m) => [m.id, m])) as Record<ModeId, ModeDef>;
 
 interface Question {
   kind: Kind;
   character: Character;
   options: string[];
   answer: string;
+  // For display
+  prompt: string;       // the main prompt text (quote or work name) when applicable
 }
 
 interface QuizProps {
@@ -29,16 +51,8 @@ interface Answer {
   ok: boolean;
 }
 
-const TOTAL = 10;
-const ROUND_TIME = 12;
-const MAX_LIVES = 3;
-
 const buzz = (ms: number | number[]) => {
-  try {
-    navigator.vibrate?.(ms);
-  } catch {
-    /* unsupported */
-  }
+  try { navigator.vibrate?.(ms); } catch { /* unsupported */ }
 };
 
 function shuffle<T>(arr: T[], rand: () => number = Math.random): T[] {
@@ -54,44 +68,79 @@ function sample<T>(arr: T[], n: number, rand: () => number = Math.random): T[] {
   return shuffle(arr, rand).slice(0, n);
 }
 
-function makeQuestions(count: number, rand: () => number = Math.random): Question[] {
-  const pool = shuffle(CHARACTERS, rand);
-  const picked = pool.slice(0, Math.min(count, pool.length));
-  const kinds: Kind[] = ['who', 'quote', 'who', 'work', 'who', 'quote', 'who', 'work', 'quote', 'who'];
-  return picked.map((ch, i) => {
-    const kind = kinds[i % kinds.length];
-    if (kind === 'work') {
-      const answer = ch.work;
-      const allWorks = [...new Set(CHARACTERS.map((c) => c.work))].filter((w) => w !== answer);
-      const options = shuffle([answer, ...sample(allWorks, 3, rand)], rand);
-      return { kind, character: ch, options, answer };
-    }
-    const answer = ch.zh;
-    const sameU = CHARACTERS.filter((c) => c.u === ch.u && c.id !== ch.id).map((c) => c.zh);
-    const others = CHARACTERS.filter((c) => c.u !== ch.u).map((c) => c.zh);
-    const distractors = shuffle([...shuffle(sameU, rand), ...shuffle(others, rand)], rand).filter((n) => n !== answer).slice(0, 3);
-    const options = shuffle([answer, ...distractors], rand);
-    return { kind, character: ch, options, answer };
-  });
+function pickKind(i: number, mode: ModeId, rand: () => number): Kind {
+  // A balanced, deterministic-ish mix per index.
+  const bag: Kind[] = mode === 'abyss'
+    ? ['quote', 'pick-line', 'who', 'work', 'quote', 'pick-line', 'who', 'quote', 'work', 'pick-line']
+    : ['who', 'quote', 'work', 'pick-line', 'who', 'quote', 'who', 'pick-line', 'work', 'who'];
+  // add a little randomness so it doesn't feel patterned
+  const base = bag[i % bag.length];
+  if (rand() < 0.18) {
+    const alt: Kind[] = ['who', 'quote', 'work', 'pick-line'];
+    return alt[Math.floor(rand() * alt.length)];
+  }
+  return base;
+}
+
+function makeQuestion(ch: Character, kind: Kind, rand: () => number): Question {
+  if (kind === 'work') {
+    const answer = ch.work;
+    const allWorks = [...new Set(CHARACTERS.map((c) => c.work))].filter((w) => w !== answer);
+    const options = shuffle([answer, ...sample(allWorks, 3, rand)], rand);
+    return { kind, character: ch, options, answer, prompt: ch.zh };
+  }
+  if (kind === 'pick-line') {
+    const answer = ch.line;
+    const others = CHARACTERS.filter((c) => c.id !== ch.id).map((c) => c.line);
+    const options = shuffle([answer, ...sample(others, 3, rand)], rand);
+    return { kind, character: ch, options, answer, prompt: ch.zh };
+  }
+  // who / quote: answer is character name
+  const answer = ch.zh;
+  const sameU = CHARACTERS.filter((c) => c.u === ch.u && c.id !== ch.id).map((c) => c.zh);
+  const others = CHARACTERS.filter((c) => c.u !== ch.u).map((c) => c.zh);
+  const distractors = shuffle([...shuffle(sameU, rand), ...shuffle(others, rand)], rand).filter((n) => n !== answer).slice(0, 3);
+  const options = shuffle([answer, ...distractors], rand);
+  return { kind, character: ch, options, answer, prompt: kind === 'quote' ? ch.line : ch.zh };
+}
+
+function makeQuestions(count: number, rand: () => number, mode: ModeId): Question[] {
+  // For large counts (flash), cycle through shuffled pools.
+  const out: Question[] = [];
+  let pool = shuffle(CHARACTERS, rand);
+  let pi = 0;
+  for (let i = 0; i < count; i++) {
+    if (pi >= pool.length) { pool = shuffle(CHARACTERS, rand); pi = 0; }
+    const ch = pool[pi++];
+    const kind = pickKind(i, mode, rand);
+    out.push(makeQuestion(ch, kind, rand));
+  }
+  return out;
 }
 
 export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizProps) {
   const isDaily = !!dailyKey;
-  const total = isDaily ? 5 : TOTAL;
+  const [mode, setMode] = useState<ModeId>('classic');
+  const activeMode: ModeDef = isDaily
+    ? { id: 'classic', label: '每日', sub: '5 题', desc: '今日档案', total: 5, roundTime: 12, globalTime: 0, lives: 3 }
+    : MODE_MAP[mode];
+
   const [phase, setPhase] = useState<'intro' | 'play' | 'result'>('intro');
-  const [questions, setQuestions] = useState<Question[]>(() => makeQuestions(isDaily ? 5 : TOTAL, isDaily && dailySeed != null ? seededRand(dailySeed) : Math.random));
+  const [questions, setQuestions] = useState<Question[]>(() => makeQuestions(5, isDaily && dailySeed != null ? seededRand(dailySeed) : Math.random, 'classic'));
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
   const [bestStreak, setBestStreak] = useState(0);
-  const [lives, setLives] = useState(MAX_LIVES);
+  const [lives, setLives] = useState(3);
   const [correctCount, setCorrectCount] = useState(0);
-  const [timeLeft, setTimeLeft] = useState(ROUND_TIME);
+  const [timeLeft, setTimeLeft] = useState(12);
+  const [globalLeft, setGlobalLeft] = useState(0);
   const [answers, setAnswers] = useState<Answer[]>([]);
 
   const q = questions[index];
   const timerRef = useRef<number | null>(null);
+  const globalRef = useRef<number | null>(null);
   const nextRef = useRef<number | null>(null);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
@@ -99,20 +148,27 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
   pickedRef.current = picked;
   const timeRef = useRef(timeLeft);
   timeRef.current = timeLeft;
+  const globalTimeRef = useRef(globalLeft);
+  globalTimeRef.current = globalLeft;
   const indexRef = useRef(index);
   indexRef.current = index;
   const questionsRef = useRef(questions);
   questionsRef.current = questions;
-  const S = useRef({ score: 0, streak: 0, bestStreak: 0, lives: MAX_LIVES, correctCount: 0, answers: [] as Answer[] });
+  const modeRef = useRef(activeMode);
+  modeRef.current = activeMode;
+  const S = useRef({ score: 0, streak: 0, bestStreak: 0, lives: 3, correctCount: 0, answers: [] as Answer[] });
 
   const clearTimers = useCallback(() => {
     if (timerRef.current) { window.clearInterval(timerRef.current); timerRef.current = null; }
+    if (globalRef.current) { window.clearInterval(globalRef.current); globalRef.current = null; }
     if (nextRef.current) { window.clearTimeout(nextRef.current); nextRef.current = null; }
   }, []);
 
   useEffect(() => () => clearTimers(), [clearTimers]);
 
   const finish = useCallback((finalScore: number, finalBestStreak: number, rounds: number, correct: number) => {
+    if (phaseRef.current === 'result') return;
+    phaseRef.current = 'result';
     clearTimers();
     setPhase('result');
     onProfile((p) => ({
@@ -129,28 +185,35 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
 
   const advance = useCallback((nextIndex: number) => {
     const s = S.current;
-    if (nextIndex >= total || s.lives <= 0) {
+    const m = modeRef.current;
+    if (nextIndex >= m.total || s.lives <= 0 || nextIndex >= questionsRef.current.length) {
       finish(s.score, s.bestStreak, s.answers.length, s.correctCount);
       return;
     }
     setIndex(nextIndex);
+    indexRef.current = nextIndex;
     setPicked(null);
     pickedRef.current = null;
-    setTimeLeft(ROUND_TIME);
-    timeRef.current = ROUND_TIME;
+    if (m.roundTime > 0) {
+      setTimeLeft(m.roundTime);
+      timeRef.current = m.roundTime;
+    }
   }, [finish]);
 
   const commitAnswer = useCallback((option: string | null) => {
     if (phaseRef.current !== 'play' || pickedRef.current !== null) return;
     const curQ = questionsRef.current[indexRef.current];
     if (!curQ) return;
-    clearTimers();
+    // stop per-question timer (global keeps running in flash)
+    if (timerRef.current) { window.clearInterval(timerRef.current); timerRef.current = null; }
+    if (nextRef.current) { window.clearTimeout(nextRef.current); nextRef.current = null; }
+
     const ok = option === curQ.answer;
     const shownPick = option ?? '__timeout__';
     setPicked(shownPick);
     pickedRef.current = shownPick;
 
-    // mark character as seen (encountered)
+    // mark character as seen
     onProfile((p) => {
       if (p.seen[curQ.character.id]) return p;
       return { ...p, seen: { ...p.seen, [curQ.character.id]: 1 } };
@@ -164,7 +227,9 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
       buzz([15, 40, 15]);
     }
 
-    const gained = ok ? 100 + Math.ceil(timeRef.current) * 5 + Math.min(S.current.streak, 5) * 20 : 0;
+    const m = modeRef.current;
+    const timeBonus = m.roundTime > 0 ? Math.ceil(timeRef.current) * 5 : 0;
+    const gained = ok ? 100 + timeBonus + Math.min(S.current.streak, 5) * 20 : 0;
     S.current.score += gained;
     S.current.streak = ok ? S.current.streak + 1 : 0;
     S.current.bestStreak = Math.max(S.current.bestStreak, S.current.streak);
@@ -179,19 +244,26 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     setCorrectCount(S.current.correctCount);
     setAnswers(S.current.answers);
 
+    const delay = ok ? 750 : 1300;
     nextRef.current = window.setTimeout(() => {
+      if (phaseRef.current !== 'play') return;
+      if (S.current.lives <= 0) {
+        finish(S.current.score, S.current.bestStreak, S.current.answers.length, S.current.correctCount);
+        return;
+      }
       advance(indexRef.current + 1);
-    }, ok ? 900 : 1400);
-  }, [advance, clearTimers, onProfile]);
+    }, delay);
+  }, [advance, clearTimers, finish, onProfile]);
 
-  // per-question countdown
+  // per-question countdown (classic/abyss/daily)
   useEffect(() => {
     if (phase !== 'play' || picked !== null) return;
+    const m = modeRef.current;
+    if (m.roundTime <= 0) return;
     timerRef.current = window.setInterval(() => {
       setTimeLeft((t) => {
         if (t <= 0.25) {
           if (timerRef.current) { window.clearInterval(timerRef.current); timerRef.current = null; }
-          // schedule timeout commit outside of this setState
           window.setTimeout(() => commitAnswer(null), 0);
           return 0;
         }
@@ -205,31 +277,77 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     };
   }, [phase, picked, index, commitAnswer]);
 
-  const start = () => {
+  // global countdown (flash)
+  useEffect(() => {
+    if (phase !== 'play') return;
+    const m = modeRef.current;
+    if (m.globalTime <= 0) return;
+    globalRef.current = window.setInterval(() => {
+      setGlobalLeft((t) => {
+        if (t <= 0.25) {
+          if (globalRef.current) { window.clearInterval(globalRef.current); globalRef.current = null; }
+          window.setTimeout(() => {
+            if (phaseRef.current === 'play') {
+              finish(S.current.score, S.current.bestStreak, S.current.answers.length, S.current.correctCount);
+            }
+          }, 0);
+          return 0;
+        }
+        const nt = +(t - 0.25).toFixed(2);
+        globalTimeRef.current = nt;
+        return nt;
+      });
+    }, 250);
+    return () => {
+      if (globalRef.current) { window.clearInterval(globalRef.current); globalRef.current = null; }
+    };
+  }, [phase, finish]);
+
+  const start = (m: ModeDef = activeMode) => {
     clearTimers();
-    const qs = makeQuestions(total, isDaily && dailySeed != null ? seededRand(dailySeed) : Math.random);
-    S.current = { score: 0, streak: 0, bestStreak: 0, lives: MAX_LIVES, correctCount: 0, answers: [] };
+    const rand = isDaily && dailySeed != null ? seededRand(dailySeed) : Math.random;
+    const count = isDaily ? 5 : (m.id === 'flash' ? 60 : m.total); // enough questions for flash
+    const qs = makeQuestions(count, rand, isDaily ? 'classic' : m.id);
+    S.current = { score: 0, streak: 0, bestStreak: 0, lives: m.lives, correctCount: 0, answers: [] };
     questionsRef.current = qs;
     indexRef.current = 0;
     pickedRef.current = null;
-    timeRef.current = ROUND_TIME;
+    timeRef.current = m.roundTime;
+    globalTimeRef.current = m.globalTime;
     setQuestions(qs);
     setIndex(0);
     setPicked(null);
     setScore(0);
     setStreak(0);
     setBestStreak(0);
-    setLives(MAX_LIVES);
+    setLives(m.lives);
     setCorrectCount(0);
     setAnswers([]);
-    setTimeLeft(ROUND_TIME);
+    setTimeLeft(m.roundTime);
+    setGlobalLeft(m.globalTime);
+    phaseRef.current = 'play';
     setPhase('play');
     audio.unlock();
   };
 
-  const timePct = Math.max(0, Math.min(1, timeLeft / ROUND_TIME));
+  const m = activeMode;
+  const perQ = m.roundTime > 0;
+  const isFlash = !isDaily && m.id === 'flash';
+  const timePct = perQ ? Math.max(0, Math.min(1, timeLeft / m.roundTime)) : (m.globalTime > 0 ? Math.max(0, Math.min(1, globalLeft / m.globalTime)) : 1);
   const accent = q ? UNI[q.character.u].color : '#c8283a';
   const glow = q ? UNI[q.character.u].glow : '#ff5a5a';
+
+  const kindLabel = (k: Kind) => {
+    if (k === 'who') return '这是谁？';
+    if (k === 'quote') return '这句台词属于谁？';
+    if (k === 'work') return '这个角色出自哪部作品？';
+    return '哪句是TA的台词？';
+  };
+
+  const showPortrait = !q || q.kind !== 'quote';
+  const showQuote = q?.kind === 'quote';
+  const showNameHint = q?.kind === 'work' || q?.kind === 'pick-line';
+  const showWorkHint = q?.kind === 'who';
 
   return (
     <div className="screen quiz-screen" style={{ ['--accent' as string]: accent, ['--glow' as string]: glow }}>
@@ -242,11 +360,11 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
             <span className="stat">分 <b>{score}</b></span>
             <span className="stat">连对 <b>{streak}</b></span>
             <span className="stat quiz-lives" aria-label={`剩余 ${lives} 条命`}>
-              {Array.from({ length: MAX_LIVES }).map((_, i) => (
+              {Array.from({ length: m.lives }).map((_, i) => (
                 <span key={i} className={i < lives ? 'life on' : 'life off'}>●</span>
               ))}
             </span>
-            <span className="stat"><b>{index + 1}</b>/{total}</span>
+            <span className="stat"><b>{isFlash ? correctCount : index + 1}</b>/{isFlash ? `∞ · ${Math.ceil(globalLeft)}s` : m.total}</span>
           </div>
         )}
       </div>
@@ -269,12 +387,30 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                 ? '今天的档案已经摆在桌上。五张面孔，五个问题，只有今天这一轮。'
                 : <>红房间里有七十张面孔。有人从幕后走出来，有人只留下一句台词。<br />你能认出他们是谁吗？</>}
             </p>
-            <div className="found-row" style={{ marginTop: 0 }}>
-              <span className="tag">{total} 道题</span>
-              <span className="tag">每题 {ROUND_TIME} 秒</span>
-              <span className="tag">3 次失误出局</span>
+
+            {!isDaily && (
+              <div className="memory-sizes quiz-modes">
+                {MODES.map((opt) => (
+                  <button
+                    key={opt.id}
+                    className={'memory-size' + (opt.id === mode ? ' on' : '')}
+                    onClick={() => setMode(opt.id)}
+                  >
+                    <div className="memory-size-label">{opt.label}</div>
+                    <div className="memory-size-sub">{opt.sub}</div>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="found-row" style={{ marginTop: 12 }}>
+              <span className="tag">{isDaily ? '5 道题' : `${m.total === 999 ? '60 秒' : `${m.total} 道题`}`}</span>
+              <span className="tag">{m.roundTime > 0 ? `每题 ${m.roundTime} 秒` : '全局 60 秒'}</span>
+              <span className="tag">{m.lives} 次失误出局</span>
               <span className="tag">连对加分</span>
             </div>
+            {!isDaily && <p className="quiz-mode-desc">{m.desc}</p>}
+
             {(profile.progress.quiz?.bestScore ?? 0) > 0 && (
               <p style={{ marginTop: 10, fontSize: '.85rem', opacity: .8 }}>
                 最高分 {(profile.progress.quiz?.bestScore ?? 0)} · 最长连对 {(profile.progress.quiz?.bestStreak ?? 0)}
@@ -282,44 +418,49 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
             )}
             <div className="row">
               <button className="btn" onClick={onBack}>返回</button>
-              <button className="btn primary" onClick={start}>{isDaily ? '开始今日指认' : '开始指认'}</button>
+              <button className="btn primary" onClick={() => start(m)}>{isDaily ? '开始今日指认' : '开始指认'}</button>
             </div>
           </div>
         )}
 
         {phase === 'play' && q && (
-          <div className="quiz-card" key={index}>
+          <div className="quiz-card" key={`${index}-${q.character.id}-${q.kind}`}>
             <div className="quiz-qhead">
-              <div className="eyebrow">
-                {q.kind === 'who' && '这是谁？'}
-                {q.kind === 'quote' && '这句台词属于谁？'}
-                {q.kind === 'work' && '这个角色出自哪部作品？'}
-              </div>
-              <div className="quiz-round">第 {index + 1} / {TOTAL} 题</div>
+              <div className="eyebrow">{kindLabel(q.kind)}</div>
+              <div className="quiz-round">{isFlash ? `已答对 ${correctCount}` : `第 ${index + 1} / ${m.total} 题`}</div>
             </div>
 
             <div className="quiz-main">
-              <div className="quiz-portrait" style={{ borderColor: UNI[q.character.u].color }}>
-                <Portrait id={q.character.id} className="art" />
+              <div className={'quiz-portrait' + (!showPortrait && picked === null ? ' is-mystery' : '')} style={{ borderColor: UNI[q.character.u].color }}>
+                {showPortrait || picked !== null ? (
+                  <Portrait id={q.character.id} className="art" />
+                ) : (
+                  <div className="quiz-mystery">
+                    <Portrait id={q.character.id} className="art quiz-mystery-art" />
+                    <div className="quiz-mystery-veil">
+                      <span>?</span>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="quiz-question">
-                {q.kind === 'quote' && <blockquote className="quiz-quote">“{q.character.line}”</blockquote>}
-                {q.kind === 'work' && (
+                {showQuote && <blockquote className="quiz-quote">“{q.character.line}”</blockquote>}
+                {showNameHint && (
                   <div className="quiz-namehint">
                     <div className="quiz-namehint-zh">{q.character.zh}</div>
                     <div className="quiz-namehint-en">{q.character.en}</div>
                   </div>
                 )}
-                {q.kind === 'who' && (
+                {showWorkHint && (
                   <div className="quiz-namehint">
                     <div className="quiz-namehint-en" style={{ fontSize: '.95rem', opacity: .72 }}>
-                      {UNI[q.character.u].zh} · {UNI[q.character.u].en}
+                      {UNI[q.character.u].zh} · {q.character.work}
                     </div>
                   </div>
                 )}
 
-                <div className="quiz-options">
+                <div className={'quiz-options' + (q.kind === 'pick-line' ? ' is-lines' : '')}>
                   {q.options.map((opt) => {
                     const isCorrect = opt === q.answer;
                     const isPicked = picked === opt;
@@ -344,8 +485,9 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                 {picked !== null && (
                   <div className={`quiz-feedback ${picked === q.answer ? 'ok' : 'bad'}`}>
                     {picked === '__timeout__' ? '时间到了。' : picked === q.answer ? '指认正确。' : '指认错误。'}
-                    {' '}答案是 <b>{q.answer}</b>
-                    <span className="quiz-feedback-sub"> —— {q.character.zh} · {q.character.work}</span>
+                    {q.kind === 'pick-line'
+                      ? <><span className="quiz-feedback-sub"> —— {q.character.zh} 的台词是：</span><div className="quiz-feedback-line">“{q.answer}”</div></>
+                      : <>{' '}答案：<b>{q.answer}</b><span className="quiz-feedback-sub"> —— {q.character.zh} · {q.character.work}</span></>}
                   </div>
                 )}
               </div>
@@ -356,12 +498,14 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
         {phase === 'result' && (
           <div className="panel quiz-result">
             <div className="eyebrow">{isDaily ? 'DAILY CASE CLOSED' : 'CASE CLOSED'}</div>
-            <h2>{correctCount >= Math.ceil(total * 0.8) ? '档案清晰' : correctCount >= Math.ceil(total * 0.5) ? '仍有疑点' : '迷失在红房间'}</h2>
+            <h2>{correctCount >= Math.ceil(Math.max(1, answers.length) * 0.8) ? '档案清晰' : correctCount >= Math.ceil(Math.max(1, answers.length) * 0.5) ? '仍有疑点' : '迷失在红房间'}</h2>
             <p>
               得分 <b style={{ color: '#ffd9a8', fontSize: '1.3em' }}>{score}</b>
               <br />
               <span style={{ fontSize: '.85em', opacity: 0.8 }}>
                 答对 {correctCount} / {answers.length} · 最长连对 {bestStreak}
+                {!isDaily && m.id === 'flash' ? ' · 闪电模式' : ''}
+                {!isDaily && m.id === 'abyss' ? ' · 深渊模式' : ''}
               </span>
             </p>
             {(profile.progress.quiz?.bestScore ?? 0) > 0 && (
@@ -374,7 +518,7 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                   <div key={i} className={`quiz-review-row ${a.ok ? 'ok' : 'bad'}`}>
                     <span className="quiz-review-mark">{a.ok ? '●' : '○'}</span>
                     <span className="quiz-review-name">{a.q.character.zh}</span>
-                    <span className="quiz-review-sub">{a.q.kind === 'work' ? a.q.character.work : a.q.character.en}</span>
+                    <span className="quiz-review-sub">{a.q.kind === 'work' ? a.q.character.work : a.q.kind === 'pick-line' ? '台词辨认' : a.q.character.en}</span>
                   </div>
                 ))}
               </div>
@@ -382,7 +526,7 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
 
             <div className="row">
               <button className="btn" onClick={onBack}>返回</button>
-              <button className="btn primary" onClick={start}>再来一次</button>
+              <button className="btn primary" onClick={() => start(m)}>再来一次</button>
             </div>
           </div>
         )}

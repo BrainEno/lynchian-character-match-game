@@ -45,6 +45,7 @@ export function CaseBoard({ profile, onBack }: Props) {
     { id: 'qscore', name: '神探', desc: '档案指认单局 1500 分', ok: quiz.bestScore >= 1500 },
     { id: 'm1', name: '幕布初开', desc: '完成一局红房间翻牌', ok: memWins >= 1 },
     { id: 'm3', name: '记忆如网', desc: '翻牌通关 3 种难度', ok: memSizes >= 3 },
+    { id: 'm4', name: '红幕尽头', desc: '翻牌通关全部 4 种难度', ok: memSizes >= 4 },
   ];
 
   const got = achievements.filter((a) => a.ok).length;
@@ -88,10 +89,12 @@ export function CaseBoard({ profile, onBack }: Props) {
             <div className="eyebrow">MEMORY · 红房间翻牌</div>
             <div className="case-big">{memWins} <span className="case-big-sub">次通关</span></div>
             <div className="case-line"><span>累计局数</span><b>{mem?.games ?? 0}</b></div>
-            <div className="case-line"><span>通关难度</span><b>{memSizes} / 3</b></div>
+            <div className="case-line"><span>通关难度</span><b>{memSizes} / 4</b></div>
             {Object.entries(mem?.best ?? {}).length > 0 && (
               <div className="case-mem-best">
-                {Object.entries(mem?.best ?? {}).map(([k, v]) => (
+                {Object.entries(mem?.best ?? {})
+                  .sort((a, b) => ['4x3','4x4','4x5','4x6'].indexOf(a[0]) - ['4x3','4x4','4x5','4x6'].indexOf(b[0]))
+                  .map(([k, v]) => (
                   <span key={k} className="tag">{k} · {v.moves}步 · {'★'.repeat(v.stars)}{'☆'.repeat(3 - v.stars)}</span>
                 ))}
               </div>

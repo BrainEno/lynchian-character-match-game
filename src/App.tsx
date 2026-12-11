@@ -40,7 +40,7 @@ export default function App() {
   const [quizDailySeed, setQuizDailySeed] = useState<number | undefined>(undefined);
   const [memoryDailyKey, setMemoryDailyKey] = useState<string | null>(null);
   const [memoryDailySeed, setMemoryDailySeed] = useState<number | undefined>(undefined);
-  const [memoryDailySizeId, setMemoryDailySizeId] = useState<'4x3' | '4x4' | '4x6' | undefined>(undefined);
+  const [memoryDailySizeId, setMemoryDailySizeId] = useState<'4x3' | '4x4' | '4x5' | '4x6' | undefined>(undefined);
   const grain = useMemo(() => makeGrain(), []);
 
   const onProfile = useCallback((f: (p: Save) => Save) => setProfile((p) => f(p)), []);
