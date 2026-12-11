@@ -73,13 +73,13 @@ export function boardFingerprint(grid: Built['grid']): string {
 }
 
 export interface DailyMemoryPlan {
-  sizeId: '4x3' | '4x4' | '4x6';
+  sizeId: '4x3' | '4x4' | '4x5' | '4x6';
   seed: number;
 }
 
 export function dailyMemoryPlan(key: string): DailyMemoryPlan {
   const seed = hashSeed(`lynchlink-daily-memory:${key}`);
-  const sizeIds: DailyMemoryPlan['sizeId'][] = ['4x3', '4x4', '4x6'];
+  const sizeIds: DailyMemoryPlan['sizeId'][] = ['4x3', '4x4', '4x5', '4x6'];
   return { sizeId: sizeIds[seed % sizeIds.length], seed };
 }
 

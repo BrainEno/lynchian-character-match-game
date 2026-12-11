@@ -7,7 +7,7 @@ import { seededRand } from './rng';
 import type { Save } from './storage';
 
 interface SizeOption {
-  id: string;
+  id: '4x3' | '4x4' | '4x5' | '4x6';
   cols: number;
   rows: number;
   pairs: number;
@@ -16,8 +16,9 @@ interface SizeOption {
 }
 
 const SIZES: SizeOption[] = [
-  { id: '4x3', cols: 4, rows: 3, pairs: 6, label: '轻松', sub: '4×3 · 6 对' },
-  { id: '4x4', cols: 4, rows: 4, pairs: 8, label: '标准', sub: '4×4 · 8 对' },
+  { id: '4x3', cols: 4, rows: 3, pairs: 6,  label: '轻松', sub: '4×3 · 6 对' },
+  { id: '4x4', cols: 4, rows: 4, pairs: 8,  label: '标准', sub: '4×4 · 8 对' },
+  { id: '4x5', cols: 4, rows: 5, pairs: 10, label: '进阶', sub: '4×5 · 10 对' },
   { id: '4x6', cols: 4, rows: 6, pairs: 12, label: '困难', sub: '4×6 · 12 对' },
 ];
 
@@ -72,19 +73,23 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
   const isDaily = !!dailyKey;
   const dailySize = isDaily ? (SIZES.find((s) => s.id === dailySizeId) ?? SIZES[1]) : null;
   const initialSize = dailySize ?? SIZES[1];
-  const build = (pairs: number) => buildDeck(pairs, isDaily && dailySeed != null ? seededRand(dailySeed) : Math.random);
+  const deckRand = () => (isDaily && dailySeed != null ? seededRand(dailySeed) : Math.random);
+
   const [size, setSize] = useState<SizeOption>(initialSize);
-  const [phase, setPhase] = useState<'intro' | 'play' | 'won'>('intro');
-  const [cards, setCards] = useState<MCard[]>(() => build(initialSize.pairs));
+  const [phase, setPhase] = useState<'intro' | 'peek' | 'play' | 'won'>('intro');
+  const [cards, setCards] = useState<MCard[]>(() => buildDeck(initialSize.pairs, deckRand()));
   const [flipped, setFlipped] = useState<number[]>([]);
   const [moves, setMoves] = useState(0);
   const [matchedPairs, setMatchedPairs] = useState(0);
   const [seconds, setSeconds] = useState(0);
   const [lock, setLock] = useState(false);
   const [result, setResult] = useState<{ stars: number; moves: number; seconds: number; pairs: number } | null>(null);
+  const [lastMatch, setLastMatch] = useState<string | null>(null);
 
   const timerRef = useRef<number | null>(null);
   const flipBackRef = useRef<number | null>(null);
+  const peekRef = useRef<number | null>(null);
+  const matchToastRef = useRef<number | null>(null);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const lockRef = useRef(lock);
@@ -96,8 +101,14 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
   const clearFlipBack = useCallback(() => {
     if (flipBackRef.current) { window.clearTimeout(flipBackRef.current); flipBackRef.current = null; }
   }, []);
+  const clearPeek = useCallback(() => {
+    if (peekRef.current) { window.clearTimeout(peekRef.current); peekRef.current = null; }
+  }, []);
+  const clearMatchToast = useCallback(() => {
+    if (matchToastRef.current) { window.clearTimeout(matchToastRef.current); matchToastRef.current = null; }
+  }, []);
 
-  useEffect(() => () => { clearTimer(); clearFlipBack(); }, [clearTimer, clearFlipBack]);
+  useEffect(() => () => { clearTimer(); clearFlipBack(); clearPeek(); clearMatchToast(); }, [clearTimer, clearFlipBack, clearPeek, clearMatchToast]);
 
   useEffect(() => {
     if (phase !== 'play') { clearTimer(); return; }
@@ -105,21 +116,47 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     return () => clearTimer();
   }, [phase, clearTimer]);
 
+  const skipPeek = useCallback(() => {
+    if (phaseRef.current !== 'peek') return;
+    clearPeek();
+    setCards((cur) => cur.map((c) => ({ ...c, state: 'down' as CardState })));
+    setLock(false);
+    lockRef.current = false;
+    setPhase('play');
+    phaseRef.current = 'play';
+  }, [clearPeek]);
+
   const start = useCallback((s: SizeOption = size) => {
     clearTimer();
     clearFlipBack();
-    const deck = buildDeck(s.pairs, isDaily && dailySeed != null ? seededRand(dailySeed) : Math.random);
-    setCards(deck);
+    clearPeek();
+    clearMatchToast();
+    const deck = buildDeck(s.pairs, deckRand());
+    // Peek: show all cards face up briefly.
+    setCards(deck.map((c) => ({ ...c, state: 'up' as CardState })));
     setFlipped([]);
     setMoves(0);
     setMatchedPairs(0);
     setSeconds(0);
-    setLock(false);
-    lockRef.current = false;
+    setLock(true);
+    lockRef.current = true;
     setResult(null);
-    setPhase('play');
+    setLastMatch(null);
+    setPhase('peek');
+    phaseRef.current = 'peek';
     audio.unlock();
-  }, [clearTimer, clearFlipBack, size, isDaily, dailySeed]);
+
+    const peekMs = 900 + s.pairs * 90; // 4x3=1440ms ... 4x6=1980ms
+    peekRef.current = window.setTimeout(() => {
+      setCards((cur) => cur.map((c) => ({ ...c, state: 'down' as CardState })));
+      setLock(false);
+      lockRef.current = false;
+      setPhase('play');
+      phaseRef.current = 'play';
+      peekRef.current = null;
+    }, peekMs);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clearTimer, clearFlipBack, clearPeek, clearMatchToast, size, isDaily, dailySeed]);
 
   const onFlip = (index: number) => {
     if (phaseRef.current !== 'play' || lockRef.current) return;
@@ -154,6 +191,11 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
       audio.match(Math.min(nextMatched, 8));
       buzz([10, 20, 12]);
 
+      const name = CHAR_MAP[ca.char]?.zh ?? '';
+      setLastMatch(name);
+      clearMatchToast();
+      matchToastRef.current = window.setTimeout(() => { setLastMatch(null); matchToastRef.current = null; }, 1200);
+
       // mark seen
       onProfile((p) => {
         const seen = { ...p.seen };
@@ -169,6 +211,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
         const stars = calcStars(nextMoves, size.pairs);
         setResult({ stars, moves: nextMoves, seconds, pairs: size.pairs });
         setPhase('won');
+        phaseRef.current = 'won';
         audio.win();
         onProfile((p) => {
           const next = applyMemoryResult(p.progress, {
@@ -198,6 +241,11 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
   };
 
   const onSizeChange = (s: SizeOption) => {
+    if (isDaily) return;
+    clearPeek();
+    clearTimer();
+    clearFlipBack();
+    clearMatchToast();
     setSize(s);
     setCards(buildDeck(s.pairs));
     setFlipped([]);
@@ -207,9 +255,9 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     setLock(false);
     lockRef.current = false;
     setResult(null);
+    setLastMatch(null);
     setPhase('intro');
-    clearTimer();
-    clearFlipBack();
+    phaseRef.current = 'intro';
   };
 
   const best = profile.progress.memory?.best?.[size.id];
@@ -220,7 +268,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
         <button className="btn sm" onClick={onBack}>← 返回</button>
         <h2>{isDaily ? '每日翻牌' : '红房间翻牌'}</h2>
         <div style={{ flex: 1 }} />
-        {phase === 'play' && (
+        {(phase === 'play' || phase === 'peek') && (
           <div className="quiz-hud">
             <span className="stat">步数 <b>{moves}</b></span>
             <span className="stat">配对 <b>{matchedPairs}</b>/{size.pairs}</span>
@@ -257,7 +305,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                     <div className="memory-size-sub">{s.sub}</div>
                     {profile.progress.memory?.best?.[s.id] && (
                       <div className="memory-size-best">
-                        {'★'.repeat(profile.progress.memory.best[s.id].stars)}{'☆'.repeat(3 - profile.progress.memory.best[s.id].stars)}
+                        {'★'.repeat(profile.progress.memory!.best[s.id].stars)}{'☆'.repeat(3 - profile.progress.memory!.best[s.id].stars)}
                       </div>
                     )}
                   </button>
@@ -276,10 +324,16 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
           </div>
         )}
 
-        {phase === 'play' && (
-          <div className="memory-stage">
+        {(phase === 'play' || phase === 'peek') && (
+          <div className="memory-stage" onClick={phase === 'peek' ? skipPeek : undefined}>
+            {phase === 'peek' && <button className="memory-peek-banner" onClick={skipPeek}>记住这些面孔… 点一下开始</button>}
             <div className="memory-board-wrap">
-              <div className="memory-board" data-cols={size.cols} style={{ gridTemplateColumns: `repeat(${size.cols}, minmax(0, 1fr))` }}>
+              <div
+                className="memory-board"
+                data-cols={size.cols}
+                data-rows={size.rows}
+                style={{ gridTemplateColumns: `repeat(${size.cols}, minmax(0, 1fr))` }}
+              >
                 {cards.map((c, i) => {
                   const up = c.state === 'up' || c.state === 'matched';
                   const matched = c.state === 'matched';
@@ -289,7 +343,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                       className={'mcard' + (up ? ' up' : '') + (matched ? ' matched' : '')}
                       onClick={() => onFlip(i)}
                       aria-label={up ? CHAR_MAP[c.char]?.zh : '翻开卡片'}
-                      disabled={c.state === 'matched'}
+                      disabled={c.state === 'matched' || phase === 'peek'}
                     >
                       <div className="mcard-inner">
                         <div className="mcard-face mcard-back" aria-hidden="true">
@@ -305,7 +359,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
               </div>
             </div>
             <div className="memory-footnote">
-              <span className="eyebrow">记住面孔。红幕会再合上。</span>
+              {lastMatch ? <span className="memory-match-name">配对成功：{lastMatch}</span> : <span className="eyebrow">记住面孔。红幕会再合上。</span>}
             </div>
           </div>
         )}
@@ -334,7 +388,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
               </div>
             )}
             <div className="row">
-              {!isDaily && <button className="btn" onClick={() => { setPhase('intro'); }}>换个难度</button>}
+              {!isDaily && <button className="btn" onClick={() => { clearPeek(); clearTimer(); clearFlipBack(); setPhase('intro'); phaseRef.current = 'intro'; }}>换个难度</button>}
               <button className="btn" onClick={() => start(size)}>再来一次</button>
               <button className="btn primary" onClick={onBack}>返回</button>
             </div>
