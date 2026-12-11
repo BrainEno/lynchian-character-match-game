@@ -164,7 +164,7 @@ describe('存档校验与迁移', () => {
     });
     expect(Object.keys(p.levels)).toEqual(['1']);
     expect(p.levels[1]).toEqual({ attempts: 0, clears: 0, bestStars: 3, bestScore: 1200, bestCombo: 3, bestTimeLeft: 0 });
-    expect(p.daily).toEqual({ streak: 3, longest: 2, last: null, cleared: ['2026-12-09', '2026-12-10'], quizCleared: [], memoryCleared: [] });
+    expect(p.daily).toEqual({ streak: 3, longest: 2, last: null, cleared: ['2026-12-09', '2026-12-10'], quizCleared: [], memoryCleared: [], dossierCleared: [] });
   });
 
   it('v1 存档的星级与最高分补出近似记录；已有记录优先', () => {

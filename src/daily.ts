@@ -73,14 +73,33 @@ export function boardFingerprint(grid: Built['grid']): string {
 }
 
 export interface DailyMemoryPlan {
-  sizeId: '4x3' | '4x4' | '4x5' | '4x6';
+  sizeId: '4x3' | '4x4' | '4x5' | '4x6' | '6x4' | '6x5';
   seed: number;
 }
 
 export function dailyMemoryPlan(key: string): DailyMemoryPlan {
   const seed = hashSeed(`lynchlink-daily-memory:${key}`);
-  const sizeIds: DailyMemoryPlan['sizeId'][] = ['4x3', '4x4', '4x5', '4x6'];
+  // 每日挑战偏向中等难度：不会抽到 18 对的深渊牌桌，免得手机上做不完
+  const sizeIds: DailyMemoryPlan['sizeId'][] = ['4x3', '4x4', '4x5', '4x6', '6x4', '6x5'];
   return { sizeId: sizeIds[seed % sizeIds.length], seed };
+}
+
+/** 每日案卷的种子：同一天所有玩家遇到同一组证据 */
+export function dailyDossierSeed(key: string): number {
+  return hashSeed(`lynchlink-daily-dossier:${key}`);
+}
+
+/** 每日挑战的完成情况：四种玩法各自记账，页脚与菜单共用 */
+export function dailyDoneSummary(p: {
+  daily: { cleared: string[]; quizCleared?: string[]; memoryCleared?: string[]; dossierCleared?: string[] };
+}, key: string) {
+  const items = [
+    { id: 'link', label: '连连看', done: p.daily.cleared.includes(key) },
+    { id: 'quiz', label: '指认', done: (p.daily.quizCleared ?? []).includes(key) },
+    { id: 'memory', label: '翻牌', done: (p.daily.memoryCleared ?? []).includes(key) },
+    { id: 'dossier', label: '案卷', done: (p.daily.dossierCleared ?? []).includes(key) },
+  ];
+  return { items, done: items.filter((i) => i.done).length, total: items.length };
 }
 
 export interface DailyQuizPlan {

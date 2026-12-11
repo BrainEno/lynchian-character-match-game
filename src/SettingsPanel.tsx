@@ -33,6 +33,40 @@ export function SettingsPanel({ profile, onProfile, currentSize }: Props) {
           {s.auto ? '已开启' : '已关闭'}
         </button>
       </div>
+      <h4>画面 · VISUAL</h4>
+      <div className="line">
+        <span>
+          电视滤镜
+          <small style={{ display: 'block', opacity: 0.55, fontSize: '.68rem', letterSpacing: '.04em' }}>
+            扫描线与胶片颗粒。关闭后画面更干净、更省电
+          </small>
+        </span>
+        <button className={'btn sm' + (s.fxScanlines ? ' on' : '')} onClick={() => set({ fxScanlines: !s.fxScanlines })}>
+          {s.fxScanlines ? '已开启' : '已关闭'}
+        </button>
+      </div>
+      <div className="line">
+        <span>
+          屏幕安全区
+          <small style={{ display: 'block', opacity: 0.55, fontSize: '.68rem', letterSpacing: '.04em' }}>
+            避开 iPhone 刘海、灵动岛与底部小白条
+          </small>
+        </span>
+        <button className={'btn sm' + (s.safeArea !== false ? ' on' : '')} onClick={() => set({ safeArea: s.safeArea === false })}>
+          {s.safeArea !== false ? '已开启' : '已关闭'}
+        </button>
+      </div>
+      <div className="line">
+        <span>
+          降低动态效果
+          <small style={{ display: 'block', opacity: 0.55, fontSize: '.68rem', letterSpacing: '.04em' }}>
+            关闭漂浮与闪烁动画，避免晕动
+          </small>
+        </span>
+        <button className={'btn sm' + (s.reduceMotion ? ' on' : '')} onClick={() => set({ reduceMotion: !s.reduceMotion })}>
+          {s.reduceMotion ? '已开启' : '已关闭'}
+        </button>
+      </div>
       <h4>配乐 · MUSIC</h4>
       <div className="line">
         <span>背景音乐</span>

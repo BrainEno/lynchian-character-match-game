@@ -8,6 +8,12 @@ export interface Settings {
   musicVol: number;
   sfxVol: number;
   track: number;
+  /** 电视滤镜：扫描线 + 胶片颗粒（默认关闭，避免在手机/iOS 上造成屏闪与不适） */
+  fxScanlines?: boolean;
+  /** 屏幕安全区适配（iPhone 刘海 / 灵动岛 / 底部小白条） */
+  safeArea?: boolean;
+  /** 降低动态效果（尊重系统 prefers-reduced-motion） */
+  reduceMotion?: boolean;
 }
 
 export interface Save {
@@ -36,7 +42,7 @@ export const defaultSave = (): Save => ({
   best: {},
   seen: {},
   plays: 0,
-  settings: { cardSize: 64, auto: true, music: true, musicVol: 0.6, sfxVol: 0.7, track: 0 },
+  settings: { cardSize: 64, auto: true, music: true, musicVol: 0.6, sfxVol: 0.7, track: 0, fxScanlines: false, safeArea: true, reduceMotion: false },
   bank: { hints: 0, shuffles: 0, coffee: 0 },
   progress: emptyProgress(),
 });

@@ -6,8 +6,8 @@ import { mechanics } from './Game.tsx';
 import { SettingsPanel } from './SettingsPanel';
 import { guestCount, type Run } from './game';
 import type { Save } from './storage';
-import { dateKey, dailyPlan } from './daily';
-import { currentStreak, dailyDoneOn, dailyQuizDoneOn, dailyMemoryDoneOn } from './progress';
+import { dailyDoneSummary, dateKey, dailyPlan } from './daily';
+import { currentStreak, dailyDoneOn, dailyDossierDoneOn, dailyQuizDoneOn, dailyMemoryDoneOn } from './progress';
 
 const FLOATERS: { id: string; x: string; y: string; rot: number; d: number; s: number }[] = [
   { id: 'cooper', x: '5%', y: '12%', rot: -6, d: 0, s: 1 },
@@ -32,6 +32,8 @@ export function TitleScreen({
   onQuizDaily,
   onMemory,
   onMemoryDaily,
+  onDossier,
+  onDossierDaily,
   onCase,
   onGallery,
   onReset,
@@ -47,6 +49,8 @@ export function TitleScreen({
   onQuizDaily: () => void;
   onMemory: () => void;
   onMemoryDaily: () => void;
+  onDossier: () => void;
+  onDossierDaily: () => void;
   onCase: () => void;
   onGallery: () => void;
   onReset: () => void;
@@ -61,6 +65,11 @@ export function TitleScreen({
   const memoryDailyDone = dailyMemoryDoneOn(profile.progress.daily, today);
   const streak = currentStreak(profile.progress.daily, today);
   const quizBest = profile.progress.quiz?.bestScore ?? 0;
+  const memoryWins = Object.keys(profile.progress.memory?.best ?? {}).length;
+  const levelCleared = Object.values(profile.progress.levels ?? {}).filter((r) => r.clears > 0).length;
+  const dossierBest = profile.progress.dossier?.bestScore ?? 0;
+  const dossierDailyDone = dailyDossierDoneOn(profile.progress.daily, today);
+  const dailies = dailyDoneSummary(profile.progress, today);
   return (
     <div className="screen" style={{ ['--accent' as string]: '#c8283a', ['--glow' as string]: '#ff5a5a' }}>
       <div className="curtain" style={{ position: 'absolute', inset: 0 }} />
@@ -87,60 +96,91 @@ export function TitleScreen({
         <div className="eyebrow">A Lynchian Puzzle Collection</div>
         <h1 className="title-h" style={{ margin: '14px 0 0' }}>
           红房间
-          <br />
-          连连看
         </h1>
-        <div className="title-en">THE RED ROOM · LINK</div>
+        <div className="title-en">THE RED ROOM</div>
         <p style={{ marginTop: 22, color: '#f0d6c6', letterSpacing: '.12em', fontSize: '.95rem', textShadow: '0 0 8px #000' }}>
-          七十张面孔，几种梦境，一条会拐弯的闪电。
+          七十张面孔，四种玩法，一条会拐弯的闪电。
         </p>
         <div className="menu">
-          {savedRun && (
-            <button className="btn primary" onClick={onContinue}>
+          {savedRun ? (
+            <button className="btn primary menu-main" onClick={onContinue}>
               继续游戏 · 第 {savedRun.levelId} 关
             </button>
+          ) : (
+            <button className="btn primary menu-main" onClick={onStart}>
+              开始 · 连连看
+              <span className="btn-sub">七十张面孔 · 四十个关卡</span>
+            </button>
           )}
-          <button className={'btn' + (savedRun ? '' : ' primary')} onClick={onStart}>
-            连连看 · 关卡
-          </button>
-          <button className="btn" onClick={onDaily}>
-            今日梦境 · 每日连连看
-            <span className="btn-sub">
-              {doneToday ? `已完成 · 连续 ${streak} 天` : `${dailyLevel?.zh ?? `第 ${daily.levelId} 关`} · ${streak > 0 ? `连续 ${streak} 天` : '新挑战'}`}
-            </span>
-          </button>
+
+          <div className="menu-label">四种玩法 · GAMES</div>
+          <div className="shelf">
+            <button className="shelf-card" onClick={onStart}>
+              <span className="shelf-mark">LINK</span>
+              <b>红房间连连看</b>
+              <em>配对同一位角色的两张卡</em>
+              <span className="shelf-meta">{levelCleared} / {LEVELS.length} 关</span>
+            </button>
+            <button className="shelf-card" onClick={onQuiz}>
+              <span className="shelf-mark">QUIZ</span>
+              <b>档案指认</b>
+              <em>看脸、看台词、看出处</em>
+              <span className="shelf-meta">{quizBest > 0 ? `最高 ${quizBest} 分` : '五种模式'}</span>
+            </button>
+            <button className="shelf-card" onClick={onMemory}>
+              <span className="shelf-mark">MEMORY</span>
+              <b>红房间翻牌</b>
+              <em>翻开红幕，记住每一张脸</em>
+              <span className="shelf-meta">{memoryWins > 0 ? `通关 ${memoryWins} 种牌桌` : '七种牌桌'}</span>
+            </button>
+            <button className="shelf-card" onClick={onDossier}>
+              <span className="shelf-mark">DOSSIER</span>
+              <b>一桩命案</b>
+              <em>三条证据，把凶手推给库珀</em>
+              <span className="shelf-meta">{dossierBest > 0 ? `最高 ${dossierBest} 分` : '推理 · 新'}</span>
+            </button>
+          </div>
+
+          <div className="menu-label">今日梦境 · DAILY</div>
           <div className="menu-daily-row">
+            <button className="btn menu-daily-btn" onClick={onDaily}>
+              连连看
+              <span className="btn-sub">{doneToday ? '已完成' : dailyLevel?.zh ?? `第 ${daily.levelId} 关`}</span>
+            </button>
             <button className="btn menu-daily-btn" onClick={onQuizDaily}>
-              每日指认
+              指认
               <span className="btn-sub">{quizDailyDone ? '已完成' : '5 题'}</span>
             </button>
             <button className="btn menu-daily-btn" onClick={onMemoryDaily}>
-              每日翻牌
-              <span className="btn-sub">{memoryDailyDone ? '已完成' : '今日一盘'}</span>
+              翻牌
+              <span className="btn-sub">{memoryDailyDone ? '已完成' : '一盘'}</span>
+            </button>
+            <button className="btn menu-daily-btn" onClick={onDossierDaily}>
+              案卷
+              <span className="btn-sub">{dossierDailyDone ? '已完成' : '一桩'}</span>
             </button>
           </div>
-          <button className="btn" onClick={onQuiz}>
-            档案指认 · 面孔测验
-            <span className="btn-sub">{quizBest > 0 ? `最高分 ${quizBest}` : '你认得出这些梦中人吗？'}</span>
-          </button>
-          <button className="btn" onClick={onMemory}>
-            红房间翻牌 · 记忆
-            <span className="btn-sub">{(() => {
-              const b = profile.progress.memory?.best ?? {};
-              const wins = Object.keys(b).length;
-              return wins > 0 ? `已通关 ${wins} 个难度` : '翻开红幕，记住面孔';
-            })()}</span>
-          </button>
-          <button className="btn" onClick={onCase}>
-            案件总览 · 成就
-            <span className="btn-sub">进度、收录、成就一页看完</span>
-          </button>
-          <button className="btn" onClick={onGallery}>
-            收藏馆 · {seenN}/{CHARACTERS.length}
-          </button>
-          <button className="btn" onClick={() => setShowSet(true)}>
-            设置 · 声音与卡片
-          </button>
+          <div className="menu-streak">
+            {streak > 0 ? `连续 ${streak} 天回到红房间` : '新的一天 · 每日挑战会一直保留'}
+            <span className="menu-streak-dots" aria-label={`今日完成 ${dailies.done} / ${dailies.total}`}>
+              {dailies.items.map((it) => (
+                <i key={it.id} className={it.done ? 'on' : ''} title={`${it.label}${it.done ? ' · 已完成' : ''}`} />
+              ))}
+              <em>今日 {dailies.done}/{dailies.total}</em>
+            </span>
+          </div>
+
+          <div className="menu-links">
+            <button className="btn" onClick={onCase}>
+              案件总览
+            </button>
+            <button className="btn" onClick={onGallery}>
+              收藏馆 {seenN}/{CHARACTERS.length}
+            </button>
+            <button className="btn" onClick={() => setShowSet(true)}>
+              设置
+            </button>
+          </div>
         </div>
         {!interacted && <div style={{ marginTop: 18, opacity: 0.6, fontSize: '.78rem', letterSpacing: '.3em' }}>点击任意处 · 开启声音</div>}
         </div>
@@ -308,7 +348,7 @@ export function Gallery({ profile, onBack }: { profile: Save; onBack: () => void
       </div>
       {dc && (
         <div className="overlay" onClick={() => setDetail(null)}>
-          <div className="panel" style={{ maxWidth: 760, ['--accent' as string]: UNI[dc.u].color, ['--glow' as string]: UNI[dc.u].glow }} onClick={(e) => e.stopPropagation()}>
+          <div className="panel detail-panel" style={{ maxWidth: 760, ['--accent' as string]: UNI[dc.u].color, ['--glow' as string]: UNI[dc.u].glow }} onClick={(e) => e.stopPropagation()}>
             <button className="close" onClick={() => setDetail(null)} aria-label="关闭">
               ✕
             </button>
