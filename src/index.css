@@ -1098,3 +1098,172 @@ input[type=range] { accent-color: var(--glow); width: 120px; }
   .dossier-card { aspect-ratio: auto; height: min(30vh, 190px); }
   .dossier-clues { align-content: start; }
 }
+
+/* ============================================================
+   分享卡 / 玩法说明 / 梦境日志 / 存档工具（第三轮）
+   ============================================================ */
+
+/* ---- 分享卡 ---- */
+.share-panel { max-width: min(460px, 94vw); }
+.share-preview {
+  margin: 12px auto 4px;
+  width: 100%;
+  max-width: 360px;
+  border: 1px solid #ffffff24;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 18px 50px -26px #000, 0 0 0 1px #000;
+  background: #0a0204;
+}
+.share-preview img { display: block; width: 100%; height: auto; }
+.share-loading {
+  aspect-ratio: 4 / 5;
+  display: grid;
+  place-items: center;
+  color: #a98d7e;
+  font-size: .8rem;
+  letter-spacing: .2em;
+}
+.share-tip {
+  margin: 10px 0 0 !important;
+  font-size: .72rem !important;
+  color: #9b8672 !important;
+  letter-spacing: .06em;
+}
+
+/* ---- 玩法说明 ---- */
+.howto-panel { max-width: min(560px, 94vw); max-height: calc(100dvh - 32px); overflow: auto; text-align: left; }
+.howto-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0 16px; }
+.howto-tab {
+  flex: 1 1 0;
+  min-width: 62px;
+  min-height: 38px;
+  border: 1px solid #ffffff24;
+  border-radius: 8px;
+  background: #ffffff08;
+  color: #bfa995;
+  font-size: .62rem;
+  letter-spacing: .18em;
+  transition: all .18s;
+}
+.howto-tab.on { color: #fff; background: #ffffff12; }
+.howto-head { display: flex; flex-direction: column; gap: 2px; }
+.howto-mark { font-size: .6rem; letter-spacing: .42em; }
+.howto-head h2 { margin: 2px 0 0; text-align: left; font-size: 1.6rem; letter-spacing: .1em; }
+.howto-head .sub { font-style: italic; color: #cdb9a6; font-size: .8rem; letter-spacing: .16em; }
+.howto-goal { color: #f2e2d2 !important; font-size: .95rem !important; margin: 12px 0 6px !important; text-align: left; }
+.howto-steps { margin: 0; padding-left: 1.15rem; color: #d9c7b7; font-size: .84rem; line-height: 1.9; letter-spacing: .02em; }
+.howto-steps li { margin-bottom: 2px; }
+.howto-steps li::marker { color: var(--glow); }
+.howto-tip {
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-left: 2px solid var(--glow);
+  background: #ffffff08;
+  border-radius: 0 8px 8px 0;
+  font-size: .8rem;
+  line-height: 1.7;
+  color: #e8d6c6;
+}
+.howto-tip b { display: block; font-size: .62rem; letter-spacing: .3em; color: var(--glow); font-weight: 600; margin-bottom: 2px; }
+.howto-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+.howto-foot > span { font-size: .72rem; letter-spacing: .18em; color: #9b8672; font-variant-numeric: tabular-nums; }
+.howto-count { margin: 12px 0 0 !important; font-size: .68rem !important; color: #7d6a5d !important; letter-spacing: .1em; }
+
+/* ---- 梦境日志 ---- */
+.journal .scroll { max-width: 860px; width: 100%; margin: 0 auto; }
+.journal-body { display: flex; flex-direction: column; gap: 14px; }
+.journal-month { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.journal-month-num { font-size: 1.2rem; letter-spacing: .22em; color: #ffe9d6; font-variant-numeric: tabular-nums; text-align: center; }
+.journal-month-sub { margin-top: 2px; font-size: .68rem; letter-spacing: .08em; color: #a98d7e; text-align: center; }
+.journal-week {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px;
+  margin: 14px 0 6px; font-size: .64rem; letter-spacing: .1em; color: #8f7c68; text-align: center;
+}
+.journal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.journal-cell {
+  position: relative;
+  aspect-ratio: 1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  border: 1px solid #ffffff14;
+  border-radius: 8px;
+  background: #ffffff05;
+  color: #a99a8d;
+  padding: 0;
+  transition: border-color .18s, background .18s, color .18s;
+}
+.journal-cell.empty { border-color: transparent; background: transparent; }
+.journal-cell.has { color: #f4e2d6; background: #ffffff0c; }
+.journal-cell.today { border-color: #ff5a5a; box-shadow: 0 0 0 1px #ff5a5a55 inset; }
+.journal-cell.perfect { border-color: #ffd24a; box-shadow: 0 0 0 1px #ffd24a55 inset, 0 0 18px -10px #ffd24a; }
+.journal-cell.sel { border-color: #fff; background: #ffffff18; }
+.journal-cell:not(.empty):hover { border-color: #ffffff5c; }
+.journal-day { font-size: .82rem; font-variant-numeric: tabular-nums; line-height: 1; }
+.journal-dots { display: flex; gap: 2px; }
+.journal-dots i { width: 4px; height: 4px; border-radius: 50%; background: #ffffff1f; }
+.journal-pick {
+  margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: #ffffff0a;
+  font-size: .78rem; letter-spacing: .06em; color: #d9c7b7; display: flex; gap: 10px; flex-wrap: wrap;
+}
+.journal-pick b { color: #ffe9a8; font-variant-numeric: tabular-nums; }
+.journal-legend { margin-top: 10px; display: flex; gap: 12px; flex-wrap: wrap; font-size: .68rem; color: #a98d7e; letter-spacing: .06em; }
+.journal-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.journal-legend i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.journal-legend-perfect { color: #d8b45a; }
+.journal-bests { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.journal-best {
+  display: flex; flex-direction: column; gap: 2px; align-items: flex-start;
+  padding: 11px 12px; border: 1px solid #ffffff16; border-radius: 10px;
+  background: #ffffff06; text-align: left; color: #f0e2d2; font-size: .78rem; letter-spacing: .06em;
+  transition: border-color .18s, transform .18s;
+}
+.journal-best:not(.static):hover { border-color: #ffffff4d; transform: translateY(-1px); }
+.journal-best span { font-size: .64rem; letter-spacing: .26em; }
+.journal-best b { font-size: 1.5rem; font-variant-numeric: tabular-nums; color: #ffe9a8; line-height: 1.15; }
+.journal-best em { font-style: normal; font-size: .7rem; color: #a98d7e; line-height: 1.5; }
+.journal-recent { display: flex; flex-direction: column; gap: 5px; margin-top: 10px; }
+.journal-recent-row {
+  display: grid; grid-template-columns: 66px 1fr auto; align-items: center; gap: 10px;
+  padding: 9px 12px; border: 1px solid #ffffff12; border-radius: 9px; background: #ffffff05;
+  color: #e8d6c6; text-align: left; transition: border-color .18s, background .18s;
+}
+.journal-recent-row:hover { border-color: #ffffff4d; background: #ffffff0d; }
+.journal-recent-kind { font-size: .58rem; letter-spacing: .18em; }
+.journal-recent-title { font-size: .8rem; display: flex; flex-direction: column; gap: 1px; overflow: hidden; }
+.journal-recent-title em { font-style: normal; font-size: .64rem; color: #8f7c68; letter-spacing: .06em; }
+.journal-recent-score { font-size: 1rem; color: #ffe9a8; font-variant-numeric: tabular-nums; }
+.journal-note { margin: 10px 0 0 !important; font-size: .68rem !important; color: #7d6a5d !important; letter-spacing: .08em; }
+.journal-empty { color: #a98d7e !important; font-size: .82rem !important; }
+.journal-works { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.journal-works span {
+  padding: 3px 9px; border: 1px solid; border-radius: 999px; font-size: .68rem; letter-spacing: .08em;
+  background: #ffffff06;
+}
+.journal-works em { font-style: normal; font-size: .68rem; color: #8f7c68; align-self: center; letter-spacing: .06em; }
+
+/* ---- 存档工具 ---- */
+.savetools { text-align: left; }
+.savetools .row { justify-content: flex-start; }
+.savetools-msg { margin: 8px 0 0 !important; font-size: .74rem !important; line-height: 1.6; letter-spacing: .04em; }
+.savetools-msg.ok { color: #8fe0b8 !important; }
+.savetools-msg.bad { color: #ff8f8f !important; }
+.savetools-confirm {
+  margin-top: 8px; padding: 10px 12px; border: 1px solid #ff5a5a66; border-radius: 9px; background: #ff5a5a0f;
+}
+.savetools-confirm p { margin: 0 !important; font-size: .78rem !important; line-height: 1.6; color: #f2d6cc !important; }
+.savetools-note { margin: 8px 0 0 !important; font-size: .66rem !important; color: #7d6a5d !important; line-height: 1.6; }
+
+@media (max-width: 520px) {
+  .journal-bests { grid-template-columns: 1fr; }
+  .journal-grid, .journal-week { gap: 4px; }
+  .journal-day { font-size: .74rem; }
+  .howto-tab { min-width: 52px; font-size: .56rem; letter-spacing: .12em; }
+  .howto-head h2 { font-size: 1.35rem; }
+  .howto-steps { font-size: .8rem; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .share-preview { max-width: 190px; }
+  .howto-panel { max-height: calc(100dvh - 16px); }
+  .journal-cell { aspect-ratio: auto; min-height: 30px; }
+}
+.app.reduce-motion .journal-cell, .app.reduce-motion .share-preview img { transition: none; }

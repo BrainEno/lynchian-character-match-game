@@ -57,6 +57,82 @@ export interface DossierState {
   correct: number; // 累计答对数
 }
 
+/** 日历用：某一天完成了哪些玩法 */
+export type DailyKind = 'link' | 'quiz' | 'memory' | 'dossier';
+
+export interface CalCell {
+  date: string;
+  /** 该日完成了哪几种玩法（按 link / quiz / memory / dossier 顺序） */
+  done: DailyKind[];
+  /** 是否是这个月的「今天」 */
+  today: boolean;
+  /** 该日四种都完成 */
+  perfect: boolean;
+}
+
+/** 某月（YYYY-MM）的日历网格（周一开头）：含前后补位，方便直接排版成 7 列 */
+export function calendarMonth(d: DailyState, month: string, today: string): CalCell[] {
+  const m = /^(\d{4})-(\d{2})$/.exec(month);
+  if (!m) return [];
+  const year = Number(m[1]);
+  const mon = Number(m[2]);
+  if (mon < 1 || mon > 12) return [];
+  const first = new Date(Date.UTC(year, mon - 1, 1));
+  const daysInMonth = new Date(Date.UTC(year, mon, 0)).getUTCDate();
+  // 周一开头的网格：getUTCDay() 里 0 = 周日，这里换成 0 = 周一
+  const lead = (first.getUTCDay() + 6) % 7;
+  const sets = {
+    link: new Set(d.cleared ?? []),
+    quiz: new Set(d.quizCleared ?? []),
+    memory: new Set(d.memoryCleared ?? []),
+    dossier: new Set(d.dossierCleared ?? []),
+  };
+  const cells: CalCell[] = [];
+  for (let i = 0; i < lead; i++) cells.push({ date: '', done: [], today: false, perfect: false });
+  for (let day = 1; day <= daysInMonth; day++) {
+    const date = `${year}-${String(mon).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const done: DailyKind[] = [];
+    if (sets.link.has(date)) done.push('link');
+    if (sets.quiz.has(date)) done.push('quiz');
+    if (sets.memory.has(date)) done.push('memory');
+    if (sets.dossier.has(date)) done.push('dossier');
+    cells.push({ date, done, today: date === today, perfect: done.length === 4 });
+  }
+  while (cells.length % 7 !== 0) cells.push({ date: '', done: [], today: false, perfect: false });
+  return cells;
+}
+
+/** 某月里完成全部四种玩法的天数 */
+export function perfectDays(d: DailyState, month: string): number {
+  const all = (d.dossierCleared ?? []).filter((x) => x.startsWith(month) && (d.cleared ?? []).includes(x));
+  return all.filter((x) => (d.quizCleared ?? []).includes(x) && (d.memoryCleared ?? []).includes(x)).length;
+}
+
+/** 连续「全清」天数：从今天往前数（今天还没全清就从昨天开始） */
+export function perfectStreak(d: DailyState, today: string): number {
+  const sets = [
+    new Set(d.dossierCleared ?? []),
+    new Set(d.cleared ?? []),
+    new Set(d.quizCleared ?? []),
+    new Set(d.memoryCleared ?? []),
+  ];
+  const complete = (k: string) => sets.every((s) => s.has(k));
+  let cursor = today;
+  if (!complete(cursor)) cursor = previousKeySafe(cursor);
+  let n = 0;
+  while (complete(cursor) && n < 400) {
+    n++;
+    cursor = previousKeySafe(cursor);
+  }
+  return n;
+}
+
+function previousKeySafe(key: string): string {
+  const [y, m, d] = key.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d - 1));
+  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}`;
+}
+
 export interface Progress {
   levels: Record<number, LevelRecord>;
   daily: DailyState;

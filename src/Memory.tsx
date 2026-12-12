@@ -5,6 +5,9 @@ import { audio } from './audio';
 import { applyMemoryResult, markDailyMemory } from './progress';
 import { seededRand } from './rng';
 import type { Save } from './storage';
+import { addRecent } from './storage';
+import { dateKey } from './daily';
+import { ShareCard } from './ShareCard';
 
 interface SizeOption {
   id: MemorySizeId;
@@ -92,6 +95,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
   const [lastMatch, setLastMatch] = useState<string | null>(null);
   /** intro 页的两个页签：选牌桌 / 看成绩册 */
   const [introTab, setIntroTab] = useState<'play' | 'book'>('play');
+  const [sharing, setSharing] = useState(false);
 
   const timerRef = useRef<number | null>(null);
   const flipBackRef = useRef<number | null>(null);
@@ -228,10 +232,19 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
             seconds,
             stars,
           });
-          return {
-            ...p,
-            progress: isDaily && dailyKey ? { ...next, daily: markDailyMemory(next.daily, dailyKey) } : next,
-          };
+          const progress = isDaily && dailyKey ? { ...next, daily: markDailyMemory(next.daily, dailyKey) } : next;
+          return addRecent(
+            { ...p, progress },
+            {
+              kind: 'memory',
+              title: `${isDaily ? '每日翻牌' : '红房间翻牌'} · ${size.sub}`,
+              sub: 'RED ROOM · MEMORY',
+              score: Math.max(0, 1000 - nextMoves * 10),
+              stars,
+              lines: [`${size.pairs} 对全部配对`, `${nextMoves} 步 · ${fmt(seconds)}`],
+              date: dailyKey ?? dateKey(),
+            },
+          );
         });
       }
     } else {
@@ -441,12 +454,26 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
             )}
             <div className="row">
               {!isDaily && <button className="btn" onClick={() => { clearPeek(); clearTimer(); clearFlipBack(); setPhase('intro'); phaseRef.current = 'intro'; }}>换个难度</button>}
+              <button className="btn" onClick={() => setSharing(true)}>分享战绩</button>
               <button className="btn" onClick={() => start(size)}>再来一次</button>
               <button className="btn primary" onClick={onBack}>返回</button>
             </div>
           </div>
         )}
       </div>
+      {sharing && result && (
+        <ShareCard
+          info={{
+            kind: 'memory',
+            title: isDaily ? '每日翻牌' : `红房间翻牌 · ${size.label}`,
+            subtitle: size.sub,
+            stars: result.stars,
+            lines: [`${result.pairs} 对全部配对`, `${result.moves} 步 · ${fmt(result.seconds)}`],
+            date: dailyKey ?? dateKey(),
+          }}
+          onClose={() => setSharing(false)}
+        />
+      )}
     </div>
   );
 }

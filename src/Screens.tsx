@@ -4,6 +4,8 @@ import { LEVELS } from './levels';
 import { Portrait } from './art/Sprite';
 import { mechanics } from './Game.tsx';
 import { SettingsPanel } from './SettingsPanel';
+import { HowTo } from './HowTo';
+import { SaveTools } from './SaveTools';
 import { guestCount, type Run } from './game';
 import type { Save } from './storage';
 import { dailyDoneSummary, dateKey, dailyPlan } from './daily';
@@ -36,6 +38,7 @@ export function TitleScreen({
   onDossierDaily,
   onCase,
   onGallery,
+  onJournal,
   onReset,
 }: {
   profile: Save;
@@ -53,9 +56,11 @@ export function TitleScreen({
   onDossierDaily: () => void;
   onCase: () => void;
   onGallery: () => void;
+  onJournal: () => void;
   onReset: () => void;
 }) {
   const [showSet, setShowSet] = useState(false);
+  const [showHow, setShowHow] = useState(false);
   const seenN = Object.keys(profile.seen).length;
   const today = dateKey();
   const daily = dailyPlan(today);
@@ -171,11 +176,21 @@ export function TitleScreen({
           </div>
 
           <div className="menu-links">
+            <button className="btn" onClick={onJournal}>
+              梦境日志
+              <span className="btn-sub">日历 · 战绩 · 分享</span>
+            </button>
             <button className="btn" onClick={onCase}>
               案件总览
+              <span className="btn-sub">进度与成就</span>
             </button>
+          </div>
+          <div className="menu-links">
             <button className="btn" onClick={onGallery}>
               收藏馆 {seenN}/{CHARACTERS.length}
+            </button>
+            <button className="btn" onClick={() => setShowHow(true)}>
+              玩法
             </button>
             <button className="btn" onClick={() => setShowSet(true)}>
               设置
@@ -195,6 +210,10 @@ export function TitleScreen({
             <div className="eyebrow">SETTINGS</div>
             <h2>设置</h2>
             <SettingsPanel profile={profile} onProfile={onProfile} />
+            <h4 style={{ margin: '16px 0 6px', fontSize: '.75rem', letterSpacing: '.4em', color: '#c8a99a', fontWeight: 600 }}>
+              存档 · SAVE DATA
+            </h4>
+            <SaveTools profile={profile} onImport={(next) => onProfile(() => next)} />
             <div className="row">
               <button
                 className="btn sm"
@@ -212,6 +231,7 @@ export function TitleScreen({
           </div>
         </div>
       )}
+      {showHow && <HowTo onClose={() => setShowHow(false)} />}
     </div>
   );
 }

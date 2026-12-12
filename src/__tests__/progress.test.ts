@@ -178,7 +178,7 @@ describe('存档校验与迁移', () => {
     expect(p.levels[2].attempts).toBe(5);
   });
 
-  it('normalizeSave：v1 存档迁移到 v2，保留收藏、星级、设置与道具结转', () => {
+  it('normalizeSave：v1 存档迁移到当前版本，保留收藏、星级、设置与道具结转', () => {
     const v1 = {
       v: 1,
       unlocked: 6,
@@ -190,7 +190,7 @@ describe('存档校验与迁移', () => {
       bank: { hints: 1 },
     };
     const s = normalizeSave(v1);
-    expect(s.v).toBe(2);
+    expect(s.v).toBe(3);
     expect(s.unlocked).toBe(6);
     expect(s.seen).toEqual(v1.seen);
     expect(s.plays).toBe(12);
@@ -202,7 +202,7 @@ describe('存档校验与迁移', () => {
   });
 
   it('normalizeSave：非法输入得到默认存档，且再次迁移结果稳定', () => {
-    expect(normalizeSave(null).v).toBe(2);
+    expect(normalizeSave(null).v).toBe(3);
     expect(normalizeSave(42).progress).toEqual(emptyProgress());
     const once = normalizeSave({ v: 1, stars: { 1: 1 } });
     expect(normalizeSave(JSON.parse(JSON.stringify(once)))).toEqual(once);

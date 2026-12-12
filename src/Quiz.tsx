@@ -3,6 +3,9 @@ import { CHARACTERS, UNI, type Character } from './data/characters';
 import { Portrait } from './art/Sprite';
 import { audio } from './audio';
 import { applyQuizResult, markDailyQuiz } from './progress';
+import { addRecent } from './storage';
+import { dateKey } from './daily';
+import { ShareCard } from './ShareCard';
 import { seededRand } from './rng';
 import type { Save } from './storage';
 
@@ -146,6 +149,7 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
   const [timeLeft, setTimeLeft] = useState(12);
   const [globalLeft, setGlobalLeft] = useState(0);
   const [answers, setAnswers] = useState<Answer[]>([]);
+  const [sharing, setSharing] = useState(false);
 
   const q = questions[index];
   const timerRef = useRef<number | null>(null);
@@ -180,16 +184,27 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     phaseRef.current = 'result';
     clearTimers();
     setPhase('result');
-    onProfile((p) => ({
-      ...p,
-      progress: (() => {
+    onProfile((p) => {
+      const progress = (() => {
         const next = applyQuizResult(p.progress, { score: finalScore, streak: finalBestStreak, rounds, correct });
         if (isDaily && dailyKey) {
           return { ...next, daily: markDailyQuiz(next.daily, dailyKey) };
         }
         return next;
-      })(),
-    }));
+      })();
+      const modeLabel = isDaily ? '每日指认' : MODE_MAP[modeRef.current.id]?.label ?? '档案指认';
+      return addRecent(
+        { ...p, progress },
+        {
+          kind: 'quiz',
+          title: `${modeLabel} · ${correct} / ${rounds} 题`,
+          sub: `KIND OF FILE · ${isDaily ? 'DAILY' : modeRef.current.id.toUpperCase()}`,
+          score: finalScore,
+          lines: [`答对 ${correct} / ${rounds}`, `最长连对 ×${finalBestStreak}`],
+          date: dailyKey ?? dateKey(),
+        },
+      );
+    });
   }, [clearTimers, onProfile, isDaily, dailyKey]);
 
   const advance = useCallback((nextIndex: number) => {
@@ -536,11 +551,25 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
 
             <div className="row">
               <button className="btn" onClick={onBack}>返回</button>
+              <button className="btn" onClick={() => setSharing(true)}>分享战绩</button>
               <button className="btn primary" onClick={() => start(m)}>再来一次</button>
             </div>
           </div>
         )}
       </div>
+      {sharing && (
+        <ShareCard
+          info={{
+            kind: 'quiz',
+            title: isDaily ? '每日指认' : m.label,
+            subtitle: 'CASE FILE · IDENTIFICATION',
+            score,
+            lines: [`答对 ${correctCount} / ${answers.length} 题`, `最长连对 ×${bestStreak}`, `模式：${isDaily ? '每日' : m.label}`],
+            date: dailyKey ?? dateKey(),
+          }}
+          onClose={() => setSharing(false)}
+        />
+      )}
     </div>
   );
 }
