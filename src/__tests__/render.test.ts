@@ -6,6 +6,9 @@ import { Memory } from '../Memory';
 import { Quiz } from '../Quiz';
 import { CaseBoard } from '../CaseBoard';
 import { Gallery, LevelSelect, TitleScreen } from '../Screens';
+import { Journal } from '../Journal';
+import { HowTo } from '../HowTo';
+import { SaveTools } from '../SaveTools';
 import { defaultSave } from '../storage';
 
 const noop = () => {};
@@ -18,7 +21,7 @@ describe('smoke render（服务端渲染，验证组件树不会抛错）', () =
         profile: p, onProfile: noop, savedRun: null, interacted: false,
         onContinue: noop, onStart: noop, onDaily: noop, onQuiz: noop, onQuizDaily: noop,
         onMemory: noop, onMemoryDaily: noop, onDossier: noop, onDossierDaily: noop,
-        onCase: noop, onGallery: noop, onReset: noop,
+        onCase: noop, onGallery: noop, onJournal: noop, onReset: noop,
       }),
     );
     expect(html).toContain('一桩命案');
@@ -41,5 +44,8 @@ describe('smoke render（服务端渲染，验证组件树不会抛错）', () =
     expect(levels).toContain('40'); // 第 40 关的卡片存在
     expect(levels).toContain('120'); // 星星总数 = 40 关 × 3
     expect(renderToString(h(Gallery, { profile: p, onBack: noop }))).toContain('收藏');
+    expect(renderToString(h(Journal, { profile: p, onBack: noop }))).toContain('梦境日志');
+    expect(renderToString(h(HowTo, { onClose: noop }))).toContain('玩法说明');
+    expect(renderToString(h(SaveTools, { profile: p, onImport: noop }))).toContain('导出存档');
   });
 });

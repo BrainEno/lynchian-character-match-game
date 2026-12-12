@@ -74,7 +74,7 @@ describe('关卡与存档', () => {
 
   it('v1 老存档没有 dossier 字段也能正常迁移', () => {
     const s = normalizeSave({ v: 1, unlocked: 3, stars: { 1: 2 } });
-    expect(s.v).toBe(2);
+    expect(s.v).toBe(3);
     expect(s.progress.dossier).toEqual(defaultSave().progress.dossier);
   });
 

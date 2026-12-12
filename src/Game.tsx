@@ -27,6 +27,8 @@ import {
 } from './game';
 import { writeRun, type Save } from './storage';
 import { applyResult } from './progress';
+import { addRecent } from './storage';
+import { ShareCard } from './ShareCard';
 import { dateKey } from './daily';
 import { SettingsPanel } from './SettingsPanel';
 
@@ -208,7 +210,8 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const [dark, setDark] = useState(false);
   const [flicker, setFlicker] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [result, setResult] = useState<{ stars: number; bonus: number; score: number; found: string[]; carry: Bank } | null>(null);
+  const [result, setResult] = useState<{ stars: number; bonus: number; score: number; found: string[]; carry: Bank; combo: number; timeLeft: number; mistakes: number } | null>(null);
+  const [sharing, setSharing] = useState(false);
   const guests = useMemo(() => guestUniverses(level, run.grid), [level, run.grid]);
   const carried = run.carried ?? EMPTY_BANK;
   const [area, setArea] = useState({ w: 900, h: 600 });
@@ -426,14 +429,45 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         shuffles: Math.min(BANK_CAP, r.shuffles),
         coffee: Math.min(BANK_CAP, r.coffee),
       };
-      setResult({ stars, bonus, score, found: r.found, carry });
+      setResult({ stars, bonus, score, found: r.found, carry, combo: r.maxCombo, timeLeft: r.timeLeft, mistakes: r.mistakes });
       if (!isDaily) writeRun(null);
       const today = dailyKey ?? dateKey();
       onProfile((p) => {
         if (isDaily && dailyKey) {
-          return {
+          return addRecent(
+            {
+              ...p,
+              plays: p.plays + 1,
+              progress: applyResult(p.progress, {
+                levelId,
+                won: true,
+                stars,
+                score,
+                maxCombo: r.maxCombo,
+                timeLeft: r.timeLeft,
+                date: today,
+                daily: true,
+              }),
+            },
+            {
+              kind: 'link',
+              title: `每日连连看 · ${level.zh}`,
+              sub: 'DAILY DREAM · LINK',
+              score,
+              stars,
+              lines: [`剩余 ${Math.round(r.timeLeft)} 秒 · 最高连击 ×${r.maxCombo}`, `失误 ${r.mistakes} 次`],
+              date: today,
+            },
+          );
+        }
+        return addRecent(
+          {
             ...p,
+            unlocked: Math.max(p.unlocked, Math.min(LEVELS.length, levelId + 1)),
+            stars: { ...p.stars, [levelId]: Math.max(p.stars[levelId] || 0, stars) },
+            best: { ...p.best, [levelId]: Math.max(p.best[levelId] || 0, score) },
             plays: p.plays + 1,
+            bank: carry,
             progress: applyResult(p.progress, {
               levelId,
               won: true,
@@ -442,28 +476,19 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               maxCombo: r.maxCombo,
               timeLeft: r.timeLeft,
               date: today,
-              daily: true,
+              daily: false,
             }),
-          };
-        }
-        return {
-          ...p,
-          unlocked: Math.max(p.unlocked, Math.min(LEVELS.length, levelId + 1)),
-          stars: { ...p.stars, [levelId]: Math.max(p.stars[levelId] || 0, stars) },
-          best: { ...p.best, [levelId]: Math.max(p.best[levelId] || 0, score) },
-          plays: p.plays + 1,
-          bank: carry,
-          progress: applyResult(p.progress, {
-            levelId,
-            won: true,
-            stars,
+          },
+          {
+            kind: 'link',
+            title: `第 ${levelId} 关 · ${level.zh}`,
+            sub: `LEVEL ${String(levelId).padStart(2, '0')} · ${level.en}`,
             score,
-            maxCombo: r.maxCombo,
-            timeLeft: r.timeLeft,
+            stars,
+            lines: [`剩余 ${Math.round(r.timeLeft)} 秒 · 最高连击 ×${r.maxCombo}`, `失误 ${r.mistakes} 次`],
             date: today,
-            daily: false,
-          }),
-        };
+          },
+        );
       });
       audio.win();
       setPhase('won');
@@ -853,6 +878,9 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               <button className="btn" onClick={onExit}>
                 {isDaily ? '返回' : '关卡'}
               </button>
+              <button className="btn" onClick={() => setSharing(true)}>
+                分享战绩
+              </button>
               <button className="btn" onClick={onRetry}>
                 再玩一次
               </button>
@@ -868,6 +896,20 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             </div>
           </div>
         </div>
+      )}
+      {sharing && result && (
+        <ShareCard
+          info={{
+            kind: 'link',
+            title: isDaily ? `今日梦境 · ${level.zh}` : `第 ${levelId} 关 · ${level.zh}`,
+            subtitle: level.en,
+            score: result.score,
+            stars: result.stars,
+            lines: [`剩余 ${Math.round(result.timeLeft)} 秒 · 最高连击 ×${Math.min(result.combo, COMBO_CAP)}`, `失误 ${result.mistakes} 次`],
+            date: dailyKey ?? dateKey(),
+          }}
+          onClose={() => setSharing(false)}
+        />
       )}
       {phase === 'lost' && (
         <div className="overlay">

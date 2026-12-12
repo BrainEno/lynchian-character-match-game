@@ -7,6 +7,8 @@ import { dateKey } from './daily';
 import { hashSeed, seededRand } from './rng';
 import { buildRound, type ClueKind, type Round } from './dossier/logic';
 import type { Save } from './storage';
+import { addRecent } from './storage';
+import { ShareCard } from './ShareCard';
 
 /**
  * 一桩命案 · DOSSIER
@@ -97,6 +99,7 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
   const [hintsLeft, setHintsLeft] = useState(3);
   /** 马拉松模式：三次失误收工；一桩命案由整局时钟负责 */
   const [lives, setLives] = useState(3);
+  const [sharing, setSharing] = useState(false);
   const timers = useRef<number[]>([]);
   const lockRef = useRef(false);
   /** 已走完的轮数（用 ref 计数，避免在 setState 更新器里做副作用） */
@@ -242,7 +245,17 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
     onProfile((p) => {
       const progress = applyDossierResult(p.progress, { won, score, streak: bestStreak, rounds: index, correct });
       const daily = won && isDaily ? markDailyDossier(progress.daily, dailyKey ?? dateKey()) : progress.daily;
-      return { ...p, progress: { ...progress, daily } };
+      return addRecent(
+        { ...p, progress: { ...progress, daily } },
+        {
+          kind: 'dossier',
+          title: `${isDaily ? '每日案卷' : mode.label} · ${correct} / ${Math.min(index, Number.isFinite(limit) ? limit : index)}`,
+          sub: 'DOSSIER · 一桩命案',
+          score,
+          lines: [`答对 ${correct} 题 · 最佳连击 ×${bestStreak}`, won ? '已结案' : '悬案未破'],
+          date: dailyKey ?? dateKey(),
+        },
+      );
     });
   }, [phase, correct, limit, score, bestStreak, index, onProfile, won, isDaily, dailyKey]);
 
@@ -371,6 +384,9 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
             答对 {correct} / {Math.min(index, Number.isFinite(limit) ? limit : index)} · 最佳连击 ×{bestStreak}
           </p>
           <div className="row">
+            <button className="btn" onClick={() => setSharing(true)}>
+              分享战绩
+            </button>
             <button
               className="btn primary"
               onClick={() => {
@@ -385,6 +401,19 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
             </button>
           </div>
         </div>
+      )}
+      {sharing && (
+        <ShareCard
+          info={{
+            kind: 'dossier',
+            title: isDaily ? '每日案卷' : mode.label,
+            subtitle: 'DOSSIER · 一桩命案',
+            score,
+            lines: [`答对 ${correct} 题 · 最佳连击 ×${bestStreak}`, won ? '结案' : '悬案', `完成 ${Math.min(index, Number.isFinite(limit) ? limit : index)} 轮`],
+            date: dailyKey ?? dateKey(),
+          }}
+          onClose={() => setSharing(false)}
+        />
       )}
     </div>
   );

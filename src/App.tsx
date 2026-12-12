@@ -4,6 +4,8 @@ import { Gallery, LevelSelect, TitleScreen } from './Screens';
 import { Quiz } from './Quiz';
 import { Memory } from './Memory';
 import { CaseBoard } from './CaseBoard';
+import { Journal } from './Journal';
+import { HowTo } from './HowTo';
 import { Dossier } from './Dossier';
 import { SpriteSheet } from './art/Sprite';
 import { audio } from './audio';
@@ -11,7 +13,7 @@ import { dailyBoard, dailyDossierSeed, dailyMemoryPlan, dailyQuizPlan, dateKey }
 import { loadRun, loadSave, resetAll, writeRun, writeSave, defaultSave, type Save } from './storage';
 import type { Grid, Run } from './game';
 
-type Screen = 'title' | 'levels' | 'game' | 'gallery' | 'quiz' | 'memory' | 'dossier' | 'case';
+type Screen = 'title' | 'levels' | 'game' | 'gallery' | 'quiz' | 'memory' | 'dossier' | 'case' | 'journal';
 
 function makeGrain() {
   const c = document.createElement('canvas');
@@ -44,6 +46,8 @@ export default function App() {
   const [memoryDailySizeId, setMemoryDailySizeId] = useState<'4x3' | '4x4' | '4x5' | '4x6' | '6x4' | '6x5' | undefined>(undefined);
   const [dossierDailyKey, setDossierDailyKey] = useState<string | null>(null);
   const [dossierDailySeed, setDossierDailySeed] = useState<number | undefined>(undefined);
+  /** 首次进入：弹一次玩法说明（存进存档，之后不再打扰） */
+  const [firstRun, setFirstRun] = useState(() => !(loadSave().tutorialSeen ?? []).includes('howto'));
   const grain = useMemo(() => makeGrain(), []);
 
   const onProfile = useCallback((f: (p: Save) => Save) => setProfile((p) => f(p)), []);
@@ -190,6 +194,7 @@ export default function App() {
           onDossierDaily={() => startDossier(true)}
           onCase={() => setScreen('case')}
           onGallery={() => setScreen('gallery')}
+          onJournal={() => setScreen('journal')}
           onReset={() => {
             resetAll();
             setProfile(defaultSave());
@@ -231,6 +236,16 @@ export default function App() {
         />
       )}
       {screen === 'case' && <CaseBoard profile={profile} onBack={() => setScreen('title')} />}
+      {screen === 'journal' && <Journal profile={profile} onBack={() => setScreen('title')} />}
+      {firstRun && screen === 'title' && (
+        <HowTo
+          initial="link"
+          onClose={() => {
+            setFirstRun(false);
+            onProfile((p) => ({ ...p, tutorialSeen: Array.from(new Set([...(p.tutorialSeen ?? []), 'howto'])) }));
+          }}
+        />
+      )}
       {screen === 'game' && (
         <Game
           key={(isDaily ? `daily-${dailyKey}` : String(levelId)) + '-' + attempt}

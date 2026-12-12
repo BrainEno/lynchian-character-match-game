@@ -31,6 +31,20 @@ export function dayDiff(a: string, b: string): number {
   return Math.round((toUtc(b) - toUtc(a)) / 86400000);
 }
 
+/** 某个日期的后一天 */
+export function nextKey(key: string): string {
+  const [y, m, d] = key.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + 1));
+  return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
+}
+
+/** 某个月份（YYYY-MM）的前一个月 / 后一个月 */
+export function shiftMonth(month: string, delta: number): string {
+  const [y, m] = month.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}`;
+}
+
 /** 某个日期的前一天 */
 export function previousKey(key: string): string {
   const [y, m, d] = key.split('-').map(Number);
