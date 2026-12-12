@@ -2,7 +2,7 @@
    - 页面导航：优先联网获取最新版本，失败时使用缓存；
    - 其他同源资源：缓存优先。
    版本号变化时，旧缓存会在 activate 阶段清理。 */
-const CACHE = 'red-room-link-v2';
+const CACHE = 'red-room-link-v3';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {

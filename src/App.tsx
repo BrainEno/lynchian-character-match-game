@@ -4,13 +4,14 @@ import { Gallery, LevelSelect, TitleScreen } from './Screens';
 import { Quiz } from './Quiz';
 import { Memory } from './Memory';
 import { CaseBoard } from './CaseBoard';
+import { Dossier } from './Dossier';
 import { SpriteSheet } from './art/Sprite';
 import { audio } from './audio';
-import { dailyBoard, dailyMemoryPlan, dailyQuizPlan, dateKey } from './daily';
+import { dailyBoard, dailyDossierSeed, dailyMemoryPlan, dailyQuizPlan, dateKey } from './daily';
 import { loadRun, loadSave, resetAll, writeRun, writeSave, defaultSave, type Save } from './storage';
 import type { Grid, Run } from './game';
 
-type Screen = 'title' | 'levels' | 'game' | 'gallery' | 'quiz' | 'memory' | 'case';
+type Screen = 'title' | 'levels' | 'game' | 'gallery' | 'quiz' | 'memory' | 'dossier' | 'case';
 
 function makeGrain() {
   const c = document.createElement('canvas');
@@ -40,7 +41,9 @@ export default function App() {
   const [quizDailySeed, setQuizDailySeed] = useState<number | undefined>(undefined);
   const [memoryDailyKey, setMemoryDailyKey] = useState<string | null>(null);
   const [memoryDailySeed, setMemoryDailySeed] = useState<number | undefined>(undefined);
-  const [memoryDailySizeId, setMemoryDailySizeId] = useState<'4x3' | '4x4' | '4x5' | '4x6' | undefined>(undefined);
+  const [memoryDailySizeId, setMemoryDailySizeId] = useState<'4x3' | '4x4' | '4x5' | '4x6' | '6x4' | '6x5' | undefined>(undefined);
+  const [dossierDailyKey, setDossierDailyKey] = useState<string | null>(null);
+  const [dossierDailySeed, setDossierDailySeed] = useState<number | undefined>(undefined);
   const grain = useMemo(() => makeGrain(), []);
 
   const onProfile = useCallback((f: (p: Save) => Save) => setProfile((p) => f(p)), []);
@@ -49,6 +52,16 @@ export default function App() {
   useEffect(() => {
     writeSave(profile);
   }, [profile]);
+
+  // 系统偏好「减弱动态效果」时，即使没手动打开设置也一并降级
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!mq) return;
+    const apply = () => document.documentElement.classList.toggle('os-reduce', mq.matches);
+    apply();
+    mq.addEventListener?.('change', apply);
+    return () => mq.removeEventListener?.('change', apply);
+  }, []);
 
   // 首次交互后启动音频
   useEffect(() => {
@@ -117,6 +130,19 @@ export default function App() {
     setScreen('quiz');
   };
 
+  const startDossier = (daily: boolean) => {
+    if (daily) {
+      const key = dateKey();
+      setDossierDailyKey(key);
+      setDossierDailySeed(dailyDossierSeed(key));
+    } else {
+      setDossierDailyKey(null);
+      setDossierDailySeed(undefined);
+    }
+    setAttempt((a) => a + 1);
+    setScreen('dossier');
+  };
+
   const startMemory = (daily: boolean) => {
     if (daily) {
       const key = dateKey();
@@ -135,8 +161,17 @@ export default function App() {
 
   const isDaily = dailyKey !== null && screen === 'game';
 
+  // 滤镜开关：关闭后不再渲染扫描线 / 颗粒 / 闪烁，界面更「干净」，也省电
+  const fxOn = s.fxScanlines === true;
+  const reduce = s.reduceMotion === true;
+
   return (
-    <div className="app" style={{ ['--grain' as string]: grain }}>
+    <div
+      className={['app', fxOn ? 'fx-on' : 'fx-off', reduce ? 'reduce-motion' : '', s.safeArea === false ? 'no-safe' : '']
+        .filter(Boolean)
+        .join(' ')}
+      style={{ ['--grain' as string]: grain }}
+    >
       <SpriteSheet />
       {screen === 'title' && (
         <TitleScreen
@@ -151,6 +186,8 @@ export default function App() {
           onQuizDaily={() => startQuiz(true)}
           onMemory={() => startMemory(false)}
           onMemoryDaily={() => startMemory(true)}
+          onDossier={() => startDossier(false)}
+          onDossierDaily={() => startDossier(true)}
           onCase={() => setScreen('case')}
           onGallery={() => setScreen('gallery')}
           onReset={() => {
@@ -183,6 +220,16 @@ export default function App() {
           dailySizeId={memoryDailySizeId}
         />
       )}
+      {screen === 'dossier' && (
+        <Dossier
+          key={(dossierDailyKey ?? 'free') + '-' + attempt}
+          profile={profile}
+          onProfile={onProfile}
+          onBack={() => setScreen('title')}
+          dailyKey={dossierDailyKey ?? undefined}
+          dailySeed={dossierDailySeed}
+        />
+      )}
       {screen === 'case' && <CaseBoard profile={profile} onBack={() => setScreen('title')} />}
       {screen === 'game' && (
         <Game
@@ -198,10 +245,11 @@ export default function App() {
           dailyGrid={dailyGrid}
         />
       )}
-      <div className="fx-grain" style={{ backgroundImage: 'var(--grain)' }} />
+      <div className="app-bg" aria-hidden="true" />
+      {fxOn && !reduce && <div className="fx-grain" style={{ backgroundImage: 'var(--grain)' }} />}
       <div className="fx-scan" />
       <div className="fx-vig" />
-      <div className="fx-flicker" />
+      {fxOn && !reduce && <div className="fx-flicker" />}
     </div>
   );
 }

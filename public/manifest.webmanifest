@@ -1,7 +1,7 @@
 {
-  "name": "红房间连连看 · The Red Room Link",
-  "short_name": "红房间连连看",
-  "description": "以大卫·林奇作品氛围为灵感的角色连连看，支持离线游玩。",
+  "name": "红房间 · The Red Room",
+  "short_name": "红房间",
+  "description": "以大卫·林奇作品氛围为灵感的角色游戏合集：连连看、档案指认、红房间翻牌、一桩命案与每日挑战，支持离线游玩。",
   "lang": "zh-CN",
   "start_url": "./",
   "scope": "./",

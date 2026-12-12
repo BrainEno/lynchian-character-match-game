@@ -27,6 +27,7 @@ export interface DailyState {
   cleared: string[]; // 连连看每日完成过的日期（按时间顺序，最多 MAX_DAILY_HISTORY 条）
   quizCleared?: string[]; // 档案指认每日完成过的日期
   memoryCleared?: string[]; // 翻牌每日完成过的日期
+  dossierCleared?: string[]; // 每日案卷完成过的日期
 }
 
 export interface QuizState {
@@ -48,11 +49,20 @@ export interface MemoryState {
   wins: number;
 }
 
+export interface DossierState {
+  bestScore: number;
+  bestStreak: number;
+  wins: number; // 累计完成「一桩命案」的次数
+  rounds: number; // 累计出题数
+  correct: number; // 累计答对数
+}
+
 export interface Progress {
   levels: Record<number, LevelRecord>;
   daily: DailyState;
   quiz: QuizState;
   memory: MemoryState;
+  dossier: DossierState;
 }
 
 export interface ResultInput {
@@ -77,13 +87,29 @@ export const emptyLevelRecord = (): LevelRecord => ({
   bestTimeLeft: 0,
 });
 
-export const emptyDaily = (): DailyState => ({ streak: 0, longest: 0, last: null, cleared: [], quizCleared: [], memoryCleared: [] });
+export const emptyDaily = (): DailyState => ({
+  streak: 0,
+  longest: 0,
+  last: null,
+  cleared: [],
+  quizCleared: [],
+  memoryCleared: [],
+  dossierCleared: [],
+});
 
 export const emptyQuiz = (): QuizState => ({ bestScore: 0, bestStreak: 0, rounds: 0, correct: 0 });
 
 export const emptyMemory = (): MemoryState => ({ best: {}, games: 0, wins: 0 });
 
-export const emptyProgress = (): Progress => ({ levels: {}, daily: emptyDaily(), quiz: emptyQuiz(), memory: emptyMemory() });
+export const emptyDossier = (): DossierState => ({ bestScore: 0, bestStreak: 0, wins: 0, rounds: 0, correct: 0 });
+
+export const emptyProgress = (): Progress => ({
+  levels: {},
+  daily: emptyDaily(),
+  quiz: emptyQuiz(),
+  memory: emptyMemory(),
+  dossier: emptyDossier(),
+});
 
 /** 记录一局的结果，返回新的进度（不修改原对象） */
 export function applyResult(p: Progress, r: ResultInput): Progress {
@@ -144,7 +170,15 @@ export function markDailyMemory(d: DailyState, date: string): DailyState {
   return { ...d, memoryCleared: [...list, date].slice(-MAX_DAILY_HISTORY) };
 }
 
+export function markDailyDossier(d: DailyState, date: string): DailyState {
+  if (!isDateKey(date)) return d;
+  const list = d.dossierCleared ?? [];
+  if (list.includes(date)) return d;
+  return { ...d, dossierCleared: [...list, date].slice(-MAX_DAILY_HISTORY) };
+}
+
 export const dailyQuizDoneOn = (d: DailyState, today: string): boolean => (d.quizCleared ?? []).includes(today);
+export const dailyDossierDoneOn = (d: DailyState, today: string): boolean => (d.dossierCleared ?? []).includes(today);
 export const dailyMemoryDoneOn = (d: DailyState, today: string): boolean => (d.memoryCleared ?? []).includes(today);
 
 export interface QuizResultInput {
@@ -195,6 +229,29 @@ export function applyMemoryResult(p: Progress, r: MemoryResultInput): Progress {
       best,
       games: prev.games + 1,
       wins: prev.wins + (r.won ? 1 : 0),
+    },
+  };
+}
+
+export interface DossierResultInput {
+  won: boolean;
+  score: number;
+  streak: number;
+  rounds: number;
+  correct: number;
+}
+
+/** 记录一局「一桩命案」的结算 */
+export function applyDossierResult(p: Progress, r: DossierResultInput): Progress {
+  const prev = p.dossier ?? emptyDossier();
+  return {
+    ...p,
+    dossier: {
+      bestScore: Math.max(prev.bestScore, Math.floor(num(r.score))),
+      bestStreak: Math.max(prev.bestStreak, Math.floor(num(r.streak))),
+      wins: prev.wins + (r.won ? 1 : 0),
+      rounds: prev.rounds + Math.max(0, Math.floor(num(r.rounds))),
+      correct: prev.correct + Math.max(0, Math.floor(num(r.correct))),
     },
   };
 }
@@ -286,6 +343,7 @@ function normalizeDaily(x: unknown): DailyState {
   const cleared = Array.isArray(o.cleared) ? o.cleared.filter(isDateKey) : [];
   const quizCleared = Array.isArray(o.quizCleared) ? o.quizCleared.filter(isDateKey) : [];
   const memoryCleared = Array.isArray(o.memoryCleared) ? o.memoryCleared.filter(isDateKey) : [];
+  const dossierCleared = Array.isArray(o.dossierCleared) ? o.dossierCleared.filter(isDateKey) : [];
   const last = isDateKey(o.last) ? o.last : null;
   return {
     streak: Math.floor(num(o.streak)),
@@ -294,6 +352,7 @@ function normalizeDaily(x: unknown): DailyState {
     cleared: cleared.slice(-MAX_DAILY_HISTORY),
     quizCleared: quizCleared.slice(-MAX_DAILY_HISTORY),
     memoryCleared: memoryCleared.slice(-MAX_DAILY_HISTORY),
+    dossierCleared: dossierCleared.slice(-MAX_DAILY_HISTORY),
   };
 }
 
@@ -335,6 +394,17 @@ function normalizeMemory(x: unknown): MemoryState {
  * legacy 为旧版存档中的星级与最高分（v1 没有逐局记录）：
  * 只为缺失的关卡补一条近似记录，已存在的记录优先。
  */
+export function normalizeDossier(raw: unknown): DossierState {
+  const d = (raw && typeof raw === 'object' ? raw : {}) as Partial<DossierState>;
+  return {
+    bestScore: Math.max(0, Math.floor(num(d.bestScore))),
+    bestStreak: Math.max(0, Math.floor(num(d.bestStreak))),
+    wins: Math.max(0, Math.floor(num(d.wins))),
+    rounds: Math.max(0, Math.floor(num(d.rounds))),
+    correct: Math.max(0, Math.floor(num(d.correct))),
+  };
+}
+
 export function normalizeProgress(
   raw: unknown,
   legacy: { stars?: Record<string, number>; best?: Record<string, number> } = {},
@@ -359,5 +429,6 @@ export function normalizeProgress(
   const daily = normalizeDaily((raw as Progress | undefined)?.daily);
   const quiz = normalizeQuiz((raw as Progress | undefined)?.quiz);
   const memory = normalizeMemory((raw as Progress | undefined)?.memory);
-  return { levels, daily, quiz, memory };
+  const dossier = normalizeDossier((raw as Progress | undefined)?.dossier);
+  return { levels, daily, quiz, memory, dossier };
 }

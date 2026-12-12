@@ -7,7 +7,7 @@ import { seededRand } from './rng';
 import type { Save } from './storage';
 
 type Kind = 'who' | 'quote' | 'work' | 'pick-line';
-type ModeId = 'classic' | 'abyss' | 'flash';
+type ModeId = 'classic' | 'abyss' | 'flash' | 'silent' | 'marathon';
 
 interface ModeDef {
   id: ModeId;
@@ -18,12 +18,16 @@ interface ModeDef {
   roundTime: number;    // per-question seconds (0 = no per-question timer)
   globalTime: number;   // total seconds (0 = no global timer)
   lives: number;
+  /** 静默俱乐部：全程不给面孔，只凭文字线索 */
+  noFace?: boolean;
 }
 
 const MODES: ModeDef[] = [
   { id: 'classic', label: '经典', sub: '10 题 · 12 秒', desc: '10 道题，3 条命，稳稳指认。', total: 10, roundTime: 12, globalTime: 0, lives: 3 },
   { id: 'flash',   label: '闪电', sub: '60 秒快答',   desc: '60 秒内答尽可能多，3 条命，手要快。', total: 999, roundTime: 0, globalTime: 60, lives: 3 },
   { id: 'abyss',   label: '深渊', sub: '20 题 · 10 秒', desc: '20 道题，只有 2 条命，没有余裕。', total: 20, roundTime: 10, globalTime: 0, lives: 2 },
+  { id: 'silent',  label: '静默俱乐部', sub: '12 题 · 看不见脸', desc: '幕布遮住面孔：只凭台词与出处指认，12 道题、3 条命。', total: 12, roundTime: 15, globalTime: 0, lives: 3, noFace: true },
+  { id: 'marathon', label: '马拉松', sub: '30 题 · 8 秒', desc: '30 道题，每题 8 秒，2 条命——看你能撑到第几题。', total: 30, roundTime: 8, globalTime: 0, lives: 2 },
 ];
 
 const MODE_MAP: Record<ModeId, ModeDef> = Object.fromEntries(MODES.map((m) => [m.id, m])) as Record<ModeId, ModeDef>;
@@ -69,6 +73,11 @@ function sample<T>(arr: T[], n: number, rand: () => number = Math.random): T[] {
 }
 
 function pickKind(i: number, mode: ModeId, rand: () => number): Kind {
+  // 静默俱乐部：只出文字类题目
+  if (mode === 'silent') {
+    const bag: Kind[] = ['quote', 'work', 'pick-line', 'quote', 'work', 'pick-line'];
+    return bag[i % bag.length];
+  }
   // A balanced, deterministic-ish mix per index.
   const bag: Kind[] = mode === 'abyss'
     ? ['quote', 'pick-line', 'who', 'work', 'quote', 'pick-line', 'who', 'quote', 'work', 'pick-line']
@@ -344,8 +353,9 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     return '哪句是TA的台词？';
   };
 
-  const showPortrait = !q || q.kind !== 'quote';
-  const showQuote = q?.kind === 'quote';
+  const showPortrait = !q || (!activeMode.noFace && q.kind !== 'quote');
+  // 静默俱乐部里，'pick-line' 会直接暴露答案，因此只给 quote / work 补上台词做线索
+  const showQuote = q?.kind === 'quote' || (!!activeMode.noFace && q?.kind === 'work');
   const showNameHint = q?.kind === 'work' || q?.kind === 'pick-line';
   const showWorkHint = q?.kind === 'who';
 

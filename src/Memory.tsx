@@ -7,7 +7,7 @@ import { seededRand } from './rng';
 import type { Save } from './storage';
 
 interface SizeOption {
-  id: '4x3' | '4x4' | '4x5' | '4x6';
+  id: MemorySizeId;
   cols: number;
   rows: number;
   pairs: number;
@@ -15,11 +15,16 @@ interface SizeOption {
   sub: string;
 }
 
+export type MemorySizeId = '4x3' | '4x4' | '4x5' | '4x6' | '6x4' | '6x5' | '6x6';
+
 const SIZES: SizeOption[] = [
   { id: '4x3', cols: 4, rows: 3, pairs: 6,  label: '轻松', sub: '4×3 · 6 对' },
   { id: '4x4', cols: 4, rows: 4, pairs: 8,  label: '标准', sub: '4×4 · 8 对' },
   { id: '4x5', cols: 4, rows: 5, pairs: 10, label: '进阶', sub: '4×5 · 10 对' },
   { id: '4x6', cols: 4, rows: 6, pairs: 12, label: '困难', sub: '4×6 · 12 对' },
+  { id: '6x4', cols: 6, rows: 4, pairs: 12, label: '宽幕', sub: '6×4 · 12 对' },
+  { id: '6x5', cols: 6, rows: 5, pairs: 15, label: '噩梦', sub: '6×5 · 15 对' },
+  { id: '6x6', cols: 6, rows: 6, pairs: 18, label: '深渊', sub: '6×6 · 18 对' },
 ];
 
 type CardState = 'down' | 'up' | 'matched';
@@ -85,6 +90,8 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
   const [lock, setLock] = useState(false);
   const [result, setResult] = useState<{ stars: number; moves: number; seconds: number; pairs: number } | null>(null);
   const [lastMatch, setLastMatch] = useState<string | null>(null);
+  /** intro 页的两个页签：选牌桌 / 看成绩册 */
+  const [introTab, setIntroTab] = useState<'play' | 'book'>('play');
 
   const timerRef = useRef<number | null>(null);
   const flipBackRef = useRef<number | null>(null);
@@ -282,45 +289,90 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
           <div className="panel memory-intro">
             <div className="eyebrow">{isDaily ? `DAILY MEMORY · ${dailyKey}` : 'RED ROOM · MEMORY'}</div>
             <h2>{isDaily ? '每日翻牌' : '红房间翻牌'}</h2>
-            <p>
-              {isDaily
-                ? <>今天的红幕已经固定。{size.sub}，同一组面孔，只属于今天。</>
-                : <>幕布后面藏着同一张面孔的两次出现。<br />翻开它们，记住它们，在它们消失之前再次找到它们。</>}
-            </p>
+            {!isDaily && (
+              <div className="seg memory-tabs">
+                <button className={'seg-btn' + (introTab === 'play' ? ' on' : '')} onClick={() => setIntroTab('play')}>
+                  选牌桌
+                </button>
+                <button className={'seg-btn' + (introTab === 'book' ? ' on' : '')} onClick={() => setIntroTab('book')}>
+                  成绩册 <span className="seg-n">{Object.keys(profile.progress.memory?.best ?? {}).length}/{SIZES.length}</span>
+                </button>
+              </div>
+            )}
             {isDaily ? (
-              <div className="found-row" style={{ marginTop: 0 }}>
-                <span className="tag">每日挑战</span>
-                <span className="tag">{size.label}</span>
-                <span className="tag">{size.sub}</span>
-              </div>
-            ) : (
-              <div className="memory-sizes">
-                {SIZES.map((s) => (
-                  <button
-                    key={s.id}
-                    className={'memory-size' + (s.id === size.id ? ' on' : '')}
-                    onClick={() => onSizeChange(s)}
-                  >
-                    <div className="memory-size-label">{s.label}</div>
-                    <div className="memory-size-sub">{s.sub}</div>
-                    {profile.progress.memory?.best?.[s.id] && (
-                      <div className="memory-size-best">
-                        {'★'.repeat(profile.progress.memory!.best[s.id].stars)}{'☆'.repeat(3 - profile.progress.memory!.best[s.id].stars)}
+              <>
+                <p>
+                  今天的红幕已经固定。{size.sub}，同一组面孔，只属于今天。
+                </p>
+                <div className="found-row" style={{ marginTop: 0 }}>
+                  <span className="tag">每日挑战</span>
+                  <span className="tag">{size.label}</span>
+                  <span className="tag">{size.sub}</span>
+                </div>
+                <div className="row">
+                  <button className="btn" onClick={onBack}>返回</button>
+                  <button className="btn primary" onClick={() => start(size)}>开始今日翻牌</button>
+                </div>
+              </>
+            ) : introTab === 'book' ? (
+              <>
+                <p>七张牌桌的账本。每一张都记下你的最少步数、最快时间与星级。</p>
+                <div className="mem-book">
+                  {SIZES.map((s) => {
+                    const b = profile.progress.memory?.best?.[s.id];
+                    return (
+                      <div key={s.id} className={'mem-book-row' + (b ? ' ok' : '')}>
+                        <span className="mem-book-size">{s.sub}</span>
+                        <span className="mem-book-label">{s.label}</span>
+                        <span className="mem-book-best">
+                          {b ? (
+                            <>
+                              <b>{b.moves}</b> 步 · {fmt(b.seconds)} · <i className="mem-stars">{'★'.repeat(b.stars)}{'☆'.repeat(3 - b.stars)}</i>
+                            </>
+                          ) : (
+                            <em>未通关</em>
+                          )}
+                        </span>
                       </div>
-                    )}
-                  </button>
-                ))}
-              </div>
+                    );
+                  })}
+                </div>
+                <div className="row">
+                  <button className="btn" onClick={onBack}>返回</button>
+                  <button className="btn primary" onClick={() => setIntroTab('play')}>去选牌桌</button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p>幕布后面藏着同一张面孔的两次出现。<br />翻开它们，记住它们，在它们消失之前再次找到它们。</p>
+                <div className="memory-sizes">
+                  {SIZES.map((s) => (
+                    <button
+                      key={s.id}
+                      className={'memory-size' + (s.id === size.id ? ' on' : '')}
+                      onClick={() => onSizeChange(s)}
+                    >
+                      <div className="memory-size-label">{s.label}</div>
+                      <div className="memory-size-sub">{s.sub}</div>
+                      {profile.progress.memory?.best?.[s.id] && (
+                        <div className="memory-size-best">
+                          {'★'.repeat(profile.progress.memory!.best[s.id].stars)}{'☆'.repeat(3 - profile.progress.memory!.best[s.id].stars)}
+                        </div>
+                      )}
+                    </button>
+                  ))}
+                </div>
+                {best && (
+                  <p style={{ marginTop: 10, fontSize: '.85rem', opacity: .8 }}>
+                    当前难度最佳：{best.moves} 步 · {fmt(best.seconds)} · {'★'.repeat(best.stars)}{'☆'.repeat(3 - best.stars)}
+                  </p>
+                )}
+                <div className="row">
+                  <button className="btn" onClick={onBack}>返回</button>
+                  <button className="btn primary" onClick={() => start(size)}>开始翻牌</button>
+                </div>
+              </>
             )}
-            {best && (
-              <p style={{ marginTop: 10, fontSize: '.85rem', opacity: .8 }}>
-                当前难度最佳：{best.moves} 步 · {fmt(best.seconds)} · {'★'.repeat(best.stars)}{'☆'.repeat(3 - best.stars)}
-              </p>
-            )}
-            <div className="row">
-              <button className="btn" onClick={onBack}>返回</button>
-              <button className="btn primary" onClick={() => start(size)}>{isDaily ? '开始今日翻牌' : '开始翻牌'}</button>
-            </div>
           </div>
         )}
 

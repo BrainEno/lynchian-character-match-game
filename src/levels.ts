@@ -96,4 +96,16 @@ export const LEVELS: Level[] = [
   L(28, '兔子', 'Rabbits', '阶梯状的客厅：牌向右滑落，红幕后的牌等待现身，偶尔互换位置。', 12, 7, 18, ['ie', 'md', 'lh'], 'ie', 4.4, 'right', 'stairs', { veil: true, drift: 20 }),
   L(29, '字母表', 'The Alphabet', '一双孪生的岛：牌向下落，立柱之间，混入了一张来自别处的面孔。', 13, 8, 18, ['eh', 'du', 'ss', 'em'], 'eh', 4.3, 'down', 'twin', { walls: true }),
   L(30, '祖母', 'The Grandmother', '终章：菱形的夜空，所有机制都还在，只是咖啡管够。', 14, 8, 34, 'all', 'tp', 4.1, 'up', 'diamond', { veil: true, walls: true, blackout: 16, drift: 16, hints: 2, shuffles: 2, coffee: 2 }),
+  // ---- 第三辑（第 31 关起）：沿着「双峰」之外的作品线继续延展，仍然只追加 ----
+  L(31, '蓝钥匙', 'The Blue Key', '一把钥匙换一个梦：窗洞里的牌向右滑动，红幕遮住最里层。', 12, 7, 20, ['md', 'bv'], 'md', 5.0, 'right', 'holes', { veil: true }),
+  L(32, '吉迪主星', 'Giedi Prime', '沙丘的宫殿：牌从四周向中央合拢，立柱像卫兵一样站定。', 12, 7, 20, ['du'], 'du', 5.0, 'centerH', 'rect', { walls: true }),
+  L(33, '加油站之夜', 'The Gas Station', '夜班：灯忽明忽暗，牌缓缓向下。', 12, 7, 18, ['lh', 'wh', 'ss'], 'lh', 5.0, 'down', 'rect', { blackout: 24 }),
+  L(34, '斯诺夸尔米', 'Snoqualmie', '公路与瀑布：上下两半向中线合拢，偶尔有人换位。', 13, 8, 24, ['ss', 'tp'], 'ss', 4.7, 'centerV', 'frame', { drift: 22 }),
+  L(35, '兔子洞', 'Down the Rabbit Hole', '阶梯向下，一切都在坠落，红幕后的脸等着被找出来。', 13, 8, 24, ['ie', 'eh'], 'ie', 4.7, 'down', 'stairs', { veil: true }),
+  L(36, '黛安的客厅', 'Diane’s Apartment', '两个人共用一张脸：孪生的岛，左右各一半。', 13, 8, 20, ['md', 'ie', 'bv'], 'bv', 5.2, 'none', 'twin'),
+  L(37, '沙尘暴', 'The Sandstorm', '沙丘深处：牌向左滑，风把位置吹散。', 13, 8, 26, ['du', 'em'], 'du', 4.6, 'left', 'diamond', { drift: 20 }),
+  L(38, '象人归来', 'The Elephant Man Returns', '旧时代的剧院：立柱、暗场与缓慢的坠落。', 13, 8, 22, ['em', 'eh', 'ss'], 'em', 4.9, 'down', 'rect', { walls: true, blackout: 20 }),
+  L(39, '红幕之前', 'Before the Curtain', '全明星阵容：几乎所有的规则都登场，但没有一项会同时出现。', 14, 8, 32, 'all', 'wh', 4.3, 'centerH', 'hourglass', { veil: true, drift: 18 }),
+  L(40, '第 430 号房间', 'Room 430', '最后一间房：灯会灭，牌会换位，咖啡只剩最后一杯。', 14, 8, 36, 'all', 'tp', 4.0, 'centerV', 'frame', { veil: true, walls: true, drift: 16, blackout: 18, hints: 2, shuffles: 2, coffee: 1 }),
+
 ];
