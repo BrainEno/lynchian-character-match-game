@@ -1,5 +1,5 @@
 {
-  "name": "react-vite-tailwind",
+  "name": "red-room-link",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -10,9 +10,20 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "icon": "node scripts/make-icon.mjs public/icon-512.png 512",
+    "doctor": "node scripts/doctor.mjs",
+    "doctor:android": "node scripts/doctor.mjs --android",
+    "setup": "node scripts/setup.mjs",
     "tauri": "tauri",
     "desktop:dev": "tauri dev",
-    "desktop:build": "tauri build"
+    "desktop:build": "tauri build",
+    "desktop:info": "tauri info",
+    "android:init": "tauri android init",
+    "android:dev": "node scripts/android-dev.mjs",
+    "android:devices": "node scripts/android-dev.mjs --device",
+    "android:emulator": "node scripts/android-emulator.mjs",
+    "android:build": "tauri android build --apk",
+    "android:setup": "node scripts/setup.mjs --android",
+    "lint:scripts": "node scripts/lint-ps1.mjs && node scripts/verify-config.mjs --selftest && node --check scripts/doctor.mjs && node --check scripts/android-dev.mjs && node --check scripts/android-emulator.mjs && node --check scripts/setup.mjs && node --check scripts/lib/android.mjs"
   },
   "dependencies": {
     "clsx": "2.1.1",

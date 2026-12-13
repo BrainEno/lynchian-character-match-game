@@ -4,6 +4,25 @@
 
 > 所有脚本都会自动切换到仓库根目录，不需要你手动 `cd`。
 
+## 先看这里：优先用 npm 脚本
+
+`.bat` 面向「双击党」，但在终端里更推荐 npm 脚本——它们跨平台、会给出可复制的修复命令，并且可以在 CI 里被检查：
+
+| 想做的事 | 推荐命令 | 对应 `.bat` |
+| --- | --- | --- |
+| **一次性装好开发环境** | `npm run setup` / `npm run android:setup` | —（`.bat` 不装东西） |
+| 检查环境缺什么 | `npm run doctor` | `check-env.bat` |
+| 网页开发 | `npm run dev` | `start-web-dev.bat` |
+| 桌面端开发 | `npm run desktop:dev` | `start-desktop-dev.bat` |
+| 桌面端打包 | `npm run desktop:build` | `build-desktop-release.bat` |
+| **启动安卓模拟器** | `npm run android:emulator` | `android-emulator-test.bat`（顺带构建安装） |
+| 安卓调试（热更新） | `npm run android:dev` | — |
+| 看安卓日志 | `adb logcat` | `android-logcat.bat` |
+
+两套入口的关系：`.bat` 负责「双击就好」，npm 脚本负责「可自动安装 + 可被 CI 校验」。二者做的事一致，冲突时以 npm 脚本为准。
+
+完整文档：[`docs/DESKTOP.md`](../../docs/DESKTOP.md)（桌面端）、[`docs/ANDROID.md`](../../docs/ANDROID.md)（安卓）。
+
 ## 脚本一览
 
 | 脚本 | 用途 | 需要的环境 |

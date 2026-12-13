@@ -14,6 +14,30 @@ on:
       - "package*.json"
 
 jobs:
+  # 这些文件（PowerShell 安装脚本、Tauri 平台覆盖配置）在 Linux 上不会被真正执行，
+  # 一旦写坏只有 Windows/macOS 打包时才会炸。所以在最快的 job 里先做静态检查。
+  scripts-check:
+    name: 安装脚本与平台配置检查
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: 检查 PowerShell 脚本与 node 脚本
+        run: npm run lint:scripts
+
+      - name: 校验 Tauri 配置（含 Windows / Android 覆盖文件）与 npm 脚本
+        run: node scripts/verify-config.mjs
+
+      - name: 环境体检脚本可运行
+        run: node scripts/doctor.mjs --json > /dev/null || true
+
   desktop-check:
     name: 桌面端 Rust 编译检查（不发布）
     runs-on: ubuntu-22.04

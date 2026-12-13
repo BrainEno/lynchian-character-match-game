@@ -22,12 +22,13 @@
 2. [道具与结转](#道具与结转)
 3. [关卡与机制](#关卡与机制)
 4. [本地运行（网页端）](#本地运行网页端)
-5. [离线使用](#离线使用)
-6. [桌面端（Tauri）](#桌面端tauri)
-   - [移动端（Android / iOS）](#移动端android--ios)
-7. [测试](#测试)
-8. [项目结构](#项目结构)
-9. [技术栈](#技术栈)
+5. [开发环境体检与一键安装](#开发环境体检与一键安装)
+6. [离线使用](#离线使用)
+7. [桌面端（Tauri）](#桌面端tauri)
+8. [移动端（Android / iOS）](#移动端android--ios)
+9. [测试](#测试)
+10. [项目结构](#项目结构)
+11. [技术栈](#技术栈)
 
 ---
 
@@ -142,20 +143,48 @@ npm run preview    # 在 http://localhost:4173 预览生产构建（会启用离
 | `npm run typecheck` | TypeScript 类型检查 |
 | `npm run icon` | 重新生成应用图标 `public/icon-512.png`（由 `scripts/make-icon.mjs` 绘制） |
 
-### Windows 一键脚本
+## 开发环境体检与一键安装
 
-`scripts/windows/` 里提供了双击即可运行的 `.bat` 脚本，适合日常开发/测试：
+第一次在这台电脑上开发时，先跑体检：
+
+```bash
+npm ci
+npm run doctor        # 逐项检查 Node / Rust / WebView2 / JDK / Android SDK…，缺什么直接给命令
+```
+
+Windows 上可以让它**自动装齐**（Node、Rust、MSVC、WebView2；加 `--android` 再装 JDK/SDK/NDK/AVD）：
+
+```bash
+npm run setup             # 桌面端环境
+npm run android:setup     # 加上安卓环境（约 4-5 GB，最慢的一步）
+```
+
+安装脚本会先检测再安装、可重复运行，中途失败重跑会从断点继续。macOS / Linux 上 `npm run setup` 只打印对应命令，不擅自改动系统。
+
+| 命令 | 作用 |
+| --- | --- |
+| `npm run doctor` | 环境体检（全平台） |
+| `npm run doctor:android` | 只检查安卓相关项 |
+| `npm run setup` | Windows 一键装桌面端环境 |
+| `npm run android:setup` | Windows 一键装安卓环境 |
+| `npm run lint:scripts` | 校验安装脚本与 Tauri 配置（CI 也会跑） |
+
+> 详细步骤与故障排查：[`docs/DESKTOP.md`](./docs/DESKTOP.md)、[`docs/ANDROID.md`](./docs/ANDROID.md)。
+
+### Windows 双击脚本
+
+`scripts/windows/` 里保留了双击即可运行的 `.bat` 脚本，适合不想开终端的人：
 
 | 脚本 | 用途 |
 | --- | --- |
 | `start-web-dev.bat` | 启动网页开发服务器 |
 | `start-desktop-dev.bat` | 启动桌面端开发版（Tauri） |
 | `build-desktop-release.bat` | 构建桌面端安装包 |
-| `android-emulator-test.bat` | **一键在安卓模拟器上构建 / 安装 / 启动**（ADB） |
+| `android-emulator-test.bat` | 一键在安卓模拟器上构建 / 安装 / 启动（ADB） |
 | `android-web-preview.bat` | 在安卓设备浏览器里快速预览本地开发版（免 Android 构建链） |
 | `android-build-install-apk.bat` | 构建调试 APK 并安装到已连接设备 |
 | `android-logcat.bat` | 查看安卓日志 |
-| `check-env.bat` | 检查本机环境 |
+| `check-env.bat` | 检查本机环境（等价于 `npm run doctor`） |
 
 详细说明见 [`scripts/windows/README.md`](./scripts/windows/README.md)。
 
@@ -171,11 +200,13 @@ npm run preview    # 在 http://localhost:4173 预览生产构建（会启用离
 
 ### 前置条件
 
-- **Rust**（stable）：<https://rustup.rs>
+- **Rust**（stable ≥ 1.77.2）：<https://rustup.rs>
 - **系统依赖**（见 [Tauri 官方文档](https://v2.tauri.app/start/prerequisites/)）：
-  - Windows：Microsoft C++ Build Tools，以及 WebView2（Windows 10/11 通常已内置）。
+  - Windows：Microsoft C++ Build Tools + WebView2。**`npm run setup` 会自动装好这两个**。
   - macOS：Xcode Command Line Tools。
   - Linux（Debian/Ubuntu）：`sudo apt install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf`
+
+不确定缺什么就跑 `npm run doctor`。完整说明见 [`docs/DESKTOP.md`](./docs/DESKTOP.md)。
 
 ### 开发与构建
 
@@ -186,6 +217,18 @@ npm run desktop:build    # 生成发行版安装包
 ```
 
 安装包位于 `src-tauri/target/release/bundle/`（Windows 为 `.msi` / `.exe`，macOS 为 `.dmg` / `.app`，Linux 为 `.deb` / `.AppImage`）。
+
+### 用户电脑需要预装什么？
+
+**什么都不用。** 三个容易担心的点都已经处理：
+
+| 依赖 | 处理方式 |
+| --- | --- |
+| WebView2（Windows 的浏览器内核） | 安装包内置微软的 WebView2 引导器（`embedBootstrapper`）：用户机器上没有时安装器会**自动装**，有则跳过。完全离线的分发可改成 `offlineInstaller` |
+| Visual C++ 运行库 | Tauri 默认静态链接（`staticVCRuntime`），用户无需装 VC++ Redistributable |
+| .NET | 只用 NSIS 安装器，不依赖 .NET |
+
+安装包还配置为**当前用户安装**（`currentUser`），普通用户双击即可，不弹 UAC；安装界面跟随系统语言（简体中文 / 英文）。详见 [`docs/DESKTOP.md` §3](./docs/DESKTOP.md)。
 
 ### 持续集成打包
 
@@ -221,6 +264,30 @@ src-tauri/
 - **触控目标**：在触控设备上，按钮的最小点击区域为 44 × 44 CSS 像素。
 - **离线**：移动端内置前端资源，不注册 Service Worker，也不需要网络。存档保存在 WebView 的本地存储中。
 
+### Android：模拟器调试
+
+**Windows 上可以直接启动模拟器，不需要打开 Android Studio**——模拟器就是 SDK 里的 `emulator.exe`。项目把找路径、建 AVD、等开机、选设备这些事包成了两条命令：
+
+```bash
+npm run android:setup       # 首次：自动装 JDK / SDK / NDK / 系统镜像 / AVD（也可用 Android Studio 装好后跳过）
+npm run android:emulator    # 启动模拟器并等到开机完成
+npm run android:dev         # 装进模拟器调试（Rust + 前端都热更新）
+```
+
+`npm run android:dev` 在没检测到设备时会自动帮你拉起模拟器、首次自动执行 `tauri android init`，并在缺 Rust / JDK / NDK 时直接说明缺什么。
+
+| 命令 | 作用 |
+| --- | --- |
+| `npm run android:emulator` | 启动模拟器（`--cold` 冷启动、`--gpu-sw` 软件渲染、`--list` 只看状态） |
+| `npm run android:emulator -- --dev` | 启动后直接开始调试 |
+| `npm run android:dev` | 调试模式，自动选设备 |
+| `npm run android:dev -- <序列号>` | 指定设备（`npm run android:devices` 查看） |
+| `npm run android:build -- --debug --apk` | 打调试 APK |
+
+三种启动模拟器的方式（推荐程度递减）：① `npm run android:emulator`；② Android Studio → Device Manager → ▶；③ `%LOCALAPPDATA%\Android\Sdk\emulator\emulator.exe -avd <名字>`。
+
+完整的配置、调试、故障排查见 [`docs/ANDROID.md`](./docs/ANDROID.md)。
+
 ### Android：调试版 APK
 
 调试版 APK 使用 Android 调试证书签名，可以直接侧载到手机上（需要在手机设置中允许“安装未知来源应用”）。
@@ -228,13 +295,13 @@ src-tauri/
 前置条件：
 
 - Rust（stable），并添加 Android 目标：`rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android`
-- JDK 17（Android Studio 自带的 JBR 即可），以及 Android SDK（Platform、Build-Tools、Command-line Tools）和 NDK（Side by side）
-- 环境变量 `ANDROID_HOME`、`NDK_HOME`（指向 NDK 目录）
+- JDK 17+，以及 Android SDK（Platform 34、Build-Tools 34.0.0、Command-line Tools）和 NDK 27
+- 环境变量 `ANDROID_HOME`、`NDK_HOME`（Windows 的 `npm run android:setup` 会自动配好）
 
 ```bash
 npm ci
 npx tauri android init                    # 首次生成 src-tauri/gen/android
-npx tauri android build --debug --apk     # 生成调试版 APK
+npm run android:build -- --debug --apk    # 生成调试版 APK
 ```
 
 APK 位于 `src-tauri/gen/android/app/build/outputs/apk/` 下的 `debug` 目录中。
@@ -315,7 +382,23 @@ public/
 ├── manifest.webmanifest
 └── icon-*.png, icon.svg
 src-tauri/           桌面端与移动端（Tauri 2）
-scripts/make-icon.mjs  图标生成脚本
+├── tauri.conf.json          主配置（窗口 / frontendDist / 图标）
+├── tauri.windows.conf.json  Windows 安装包：NSIS、当前用户安装、WebView2 自动安装
+└── tauri.android.conf.json  安卓覆盖配置
+docs/
+├── DESKTOP.md       桌面端：从零配置、WebView2 策略、打包、故障排查
+└── ANDROID.md       安卓：模拟器启动、调试、故障排查、APK
+scripts/
+├── setup-windows.ps1  Windows 一键安装（Node/Rust/MSVC/WebView2/JDK/SDK/NDK/AVD）
+├── setup.mjs          npm run setup / android:setup 的跨平台入口
+├── doctor.mjs         环境体检（npm run doctor）
+├── android-emulator.mjs  找 SDK / 建 AVD / 启动模拟器 / 等开机
+├── android-dev.mjs    tauri android dev 的包装（自动开模拟器、init、选设备）
+├── lib/android.mjs    SDK 探测等共享逻辑
+├── verify-config.mjs  Tauri 配置与 npm 脚本校验（含自测）
+├── lint-ps1.mjs       PowerShell 脚本静态检查（CI 用）
+├── make-icon.mjs      图标生成脚本
+└── windows/*.bat      Windows 双击脚本
 ```
 
 ## 技术栈

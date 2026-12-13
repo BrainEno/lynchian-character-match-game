@@ -22,6 +22,17 @@ jobs:
       - name: 类型检查
         run: npm run typecheck
 
+      # 安装脚本 / 平台配置写错的代价很高（只有 windows、macOS 打包时才会暴露），先拦一道
+      - name: 脚本与配置检查
+        run: npm run lint:scripts && node scripts/verify-config.mjs
+
+      # 体检脚本必须「跑得完」：CI 上必然有缺失项（无 Rust / 无 SDK），所以只检查它能输出报告
+      - name: 环境体检可以正常运行
+        run: |
+          node scripts/doctor.mjs --no-color --json > /tmp/doctor.json || true
+          node -e "const d=require('/tmp/doctor.json'); if(!d.results.length) process.exit(1); console.log('检查项：', d.results.length)"
+
+
       - name: 单元测试
         run: npm test
 
