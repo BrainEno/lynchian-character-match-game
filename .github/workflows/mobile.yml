@@ -10,6 +10,10 @@ on:
       - "src/**"
       - "index.html"
       - "src-tauri/**"
+      # 安装/体检脚本与平台覆盖配置改动时也要跑：它们是这个工作流的一部分
+      - "scripts/**"
+      - "docs/DESKTOP.md"
+      - "docs/ANDROID.md"
       - ".github/workflows/mobile.yml"
       - "package*.json"
 
