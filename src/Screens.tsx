@@ -9,7 +9,7 @@ import { SaveTools } from './SaveTools';
 import { guestCount, type Run } from './game';
 import type { Save } from './storage';
 import { dailyDoneSummary, dateKey, dailyPlan } from './daily';
-import { currentStreak, dailyDoneOn, dailyDossierDoneOn, dailyQuizDoneOn, dailyMemoryDoneOn } from './progress';
+import { currentStreak, dailyDoneOn, dailyDossierDoneOn, dailyQuizDoneOn, dailyMemoryDoneOn, collectionSummary } from './progress';
 
 const FLOATERS: { id: string; x: string; y: string; rot: number; d: number; s: number }[] = [
   { id: 'cooper', x: '5%', y: '12%', rot: -6, d: 0, s: 1 },
@@ -61,7 +61,7 @@ export function TitleScreen({
 }) {
   const [showSet, setShowSet] = useState(false);
   const [showHow, setShowHow] = useState(false);
-  const seenN = Object.keys(profile.seen).length;
+  const seenN = collectionSummary(profile.seen).have;
   const today = dateKey();
   const daily = dailyPlan(today);
   const dailyLevel = LEVELS.find((l) => l.id === daily.levelId);
@@ -104,7 +104,7 @@ export function TitleScreen({
         </h1>
         <div className="title-en">THE RED ROOM</div>
         <p style={{ marginTop: 22, color: '#f0d6c6', letterSpacing: '.12em', fontSize: '.95rem', textShadow: '0 0 8px #000' }}>
-          七十张面孔，四种玩法，一条会拐弯的闪电。
+          {CHARACTERS.length} 张面孔，四种玩法，一条会拐弯的闪电。
         </p>
         <div className="menu">
           {savedRun ? (
@@ -114,7 +114,7 @@ export function TitleScreen({
           ) : (
             <button className="btn primary menu-main" onClick={onStart}>
               开始 · 连连看
-              <span className="btn-sub">七十张面孔 · 四十个关卡</span>
+              <span className="btn-sub">{CHARACTERS.length} 张面孔 · {LEVELS.length} 个关卡</span>
             </button>
           )}
 
@@ -245,7 +245,7 @@ export function LevelSelect({
   onBack: () => void;
   onPlay: (id: number) => void;
 }) {
-  const totalStars = Object.values(profile.stars).reduce((a, b) => a + b, 0);
+  const totalStars = LEVELS.reduce((a, l) => a + (profile.stars[l.id] || 0), 0);
   return (
     <div className="screen" style={{ background: 'radial-gradient(ellipse at 50% 0%, #3a0810, #050305 70%)' }}>
       <div className="topbar">
@@ -306,7 +306,7 @@ export function Gallery({ profile, onBack }: { profile: Save; onBack: () => void
   const [tab, setTab] = useState<'all' | UniverseId>('all');
   const [detail, setDetail] = useState<string | null>(null);
   const list = CHARACTERS.filter((c) => tab === 'all' || c.u === tab);
-  const seenN = Object.keys(profile.seen).length;
+  const seenN = CHARACTERS.filter((c) => (profile.seen[c.id] ?? 0) > 0).length;
   const dc = detail ? CHAR_MAP[detail] : null;
   return (
     <div className="screen" style={{ background: 'radial-gradient(ellipse at 50% 0%, #1a0a2a, #050305 70%)' }}>
@@ -334,7 +334,7 @@ export function Gallery({ profile, onBack }: { profile: Save; onBack: () => void
         </button>
         {UNIVERSES.map((u) => {
           const total = CHARACTERS.filter((c) => c.u === u.id).length;
-          const got = CHARACTERS.filter((c) => c.u === u.id && profile.seen[c.id]).length;
+          const got = CHARACTERS.filter((c) => c.u === u.id && (profile.seen[c.id] ?? 0) > 0).length;
           return (
             <button key={u.id} className={'tab' + (tab === u.id ? ' on' : '')} style={{ ['--c' as string]: u.color }} onClick={() => setTab(u.id)}>
               {u.zh} {got}/{total}
@@ -345,7 +345,7 @@ export function Gallery({ profile, onBack }: { profile: Save; onBack: () => void
       <div className="scroll">
         <div className="gal-grid">
           {list.map((c) => {
-            const got = !!profile.seen[c.id];
+            const got = (profile.seen[c.id] ?? 0) > 0;
             return (
               <button
                 key={c.id}

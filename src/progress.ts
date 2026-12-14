@@ -35,6 +35,8 @@ export interface QuizState {
   bestStreak: number;
   rounds: number;
   correct: number;
+  /** 各模式的单局最高分（键为模式 id：classic / flash / abyss / silent / marathon / daily） */
+  bestByMode?: Record<string, number>;
 }
 
 export interface MemoryBest {
@@ -127,6 +129,20 @@ export function perfectStreak(d: DailyState, today: string): number {
   return n;
 }
 
+/** 历史最长的「四重梦境」连续天数（四种每日挑战同一天全部完成） */
+export function longestPerfectRun(d: DailyState): number {
+  const all = (d.cleared ?? [])
+    .filter((k) => (d.quizCleared ?? []).includes(k) && (d.memoryCleared ?? []).includes(k) && (d.dossierCleared ?? []).includes(k))
+    .sort();
+  let best = 0;
+  let run = 0;
+  for (let i = 0; i < all.length; i++) {
+    run = i > 0 && dayDiff(all[i - 1], all[i]) === 1 ? run + 1 : 1;
+    if (run > best) best = run;
+  }
+  return best;
+}
+
 function previousKeySafe(key: string): string {
   const [y, m, d] = key.split('-').map(Number);
   const t = new Date(Date.UTC(y, m - 1, d - 1));
@@ -173,7 +189,7 @@ export const emptyDaily = (): DailyState => ({
   dossierCleared: [],
 });
 
-export const emptyQuiz = (): QuizState => ({ bestScore: 0, bestStreak: 0, rounds: 0, correct: 0 });
+export const emptyQuiz = (): QuizState => ({ bestScore: 0, bestStreak: 0, rounds: 0, correct: 0, bestByMode: {} });
 
 export const emptyMemory = (): MemoryState => ({ best: {}, games: 0, wins: 0 });
 
@@ -187,8 +203,15 @@ export const emptyProgress = (): Progress => ({
   dossier: emptyDossier(),
 });
 
-/** 记录一局的结果，返回新的进度（不修改原对象） */
+/**
+ * 记录一局的结果，返回新的进度（不修改原对象）。
+ *
+ * 每日挑战是独立的「今日梦境」：它借用某一关的棋盘，但不该写进主线关卡的
+ * 通关/星级记录（否则未解锁的关卡会凭空多出星，主线进度也会被每日挑战污染）。
+ * 因此 daily 的结果只更新每日连续天数。
+ */
 export function applyResult(p: Progress, r: ResultInput): Progress {
+  if (r.daily) return r.won ? { ...p, daily: markDaily(p.daily, r.date) } : p;
   const prev = p.levels[r.levelId] ?? emptyLevelRecord();
   const stars = Math.max(0, Math.min(3, Math.floor(r.stars)));
   const rec: LevelRecord = {
@@ -199,9 +222,7 @@ export function applyResult(p: Progress, r: ResultInput): Progress {
     bestCombo: Math.max(prev.bestCombo, r.maxCombo),
     bestTimeLeft: r.won ? Math.max(prev.bestTimeLeft, r.timeLeft) : prev.bestTimeLeft,
   };
-  const next: Progress = { ...p, levels: { ...p.levels, [r.levelId]: rec } };
-  if (r.won && r.daily) return { ...next, daily: markDaily(next.daily, r.date) };
-  return next;
+  return { ...p, levels: { ...p.levels, [r.levelId]: rec } };
 }
 
 /**
@@ -257,22 +278,42 @@ export const dailyQuizDoneOn = (d: DailyState, today: string): boolean => (d.qui
 export const dailyDossierDoneOn = (d: DailyState, today: string): boolean => (d.dossierCleared ?? []).includes(today);
 export const dailyMemoryDoneOn = (d: DailyState, today: string): boolean => (d.memoryCleared ?? []).includes(today);
 
+/**
+ * 某个模式的历史最高分。
+ * 新存档带有分模式记录（bestByMode）；旧存档只有全局最高分——无法分辨它属于哪个模式，
+ * 因此沿用全局最高分，避免老玩家已经拿到的成就或纪录消失。
+ */
+export function quizBest(quiz: QuizState | undefined, mode?: string): number {
+  if (!quiz) return 0;
+  if (!mode) return quiz.bestScore;
+  const byMode = quiz.bestByMode ?? {};
+  // 旧存档没有分模式记录：无法区分是哪个模式拿的分，沿用全局最高分，避免已获得的成就消失
+  if (Object.keys(byMode).length === 0) return quiz.bestScore;
+  return byMode[mode] ?? 0;
+}
+
 export interface QuizResultInput {
   score: number;
   streak: number;
   rounds: number;
   correct: number;
+  /** 模式 id（如 classic / silent / daily）；提供时同时记录该模式的最高分 */
+  mode?: string;
 }
 
 export function applyQuizResult(p: Progress, r: QuizResultInput): Progress {
   const prev = p.quiz ?? emptyQuiz();
+  const score = Math.max(0, Math.floor(num(r.score)));
+  const bestByMode = { ...(prev.bestByMode ?? {}) };
+  if (typeof r.mode === 'string' && r.mode) bestByMode[r.mode] = Math.max(bestByMode[r.mode] ?? 0, score);
   return {
     ...p,
     quiz: {
-      bestScore: Math.max(prev.bestScore, Math.floor(num(r.score))),
+      bestScore: Math.max(prev.bestScore, score),
       bestStreak: Math.max(prev.bestStreak, Math.floor(num(r.streak))),
       rounds: prev.rounds + Math.max(0, Math.floor(num(r.rounds))),
       correct: prev.correct + Math.max(0, Math.floor(num(r.correct))),
+      bestByMode,
     },
   };
 }
@@ -283,6 +324,15 @@ export interface MemoryResultInput {
   moves: number;
   seconds: number;
   stars: number;
+}
+
+/**
+ * 记一局翻牌「开始」：局数在对局开始时就 +1，这样中途放弃的牌局也会被算进
+ * 「累计局数」，不会出现 games 永远等于 wins 的情况。
+ */
+export function applyMemoryStart(p: Progress): Progress {
+  const prev = p.memory ?? emptyMemory();
+  return { ...p, memory: { ...prev, best: { ...prev.best }, games: prev.games + 1 } };
 }
 
 export function applyMemoryResult(p: Progress, r: MemoryResultInput): Progress {
@@ -303,7 +353,7 @@ export function applyMemoryResult(p: Progress, r: MemoryResultInput): Progress {
     ...p,
     memory: {
       best,
-      games: prev.games + 1,
+      games: prev.games,
       wins: prev.wins + (r.won ? 1 : 0),
     },
   };
@@ -413,33 +463,43 @@ function normalizeRecord(x: unknown): LevelRecord {
   };
 }
 
+function normalizeDateList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const dates = Array.from(new Set(raw.filter(isDateKey))).sort();
+  return dates.slice(-MAX_DAILY_HISTORY);
+}
+
 function normalizeDaily(x: unknown): DailyState {
   if (!x || typeof x !== 'object') return emptyDaily();
   const o = x as Record<string, unknown>;
-  const cleared = Array.isArray(o.cleared) ? o.cleared.filter(isDateKey) : [];
-  const quizCleared = Array.isArray(o.quizCleared) ? o.quizCleared.filter(isDateKey) : [];
-  const memoryCleared = Array.isArray(o.memoryCleared) ? o.memoryCleared.filter(isDateKey) : [];
-  const dossierCleared = Array.isArray(o.dossierCleared) ? o.dossierCleared.filter(isDateKey) : [];
   const last = isDateKey(o.last) ? o.last : null;
   return {
     streak: Math.floor(num(o.streak)),
     longest: Math.floor(num(o.longest)),
     last,
-    cleared: cleared.slice(-MAX_DAILY_HISTORY),
-    quizCleared: quizCleared.slice(-MAX_DAILY_HISTORY),
-    memoryCleared: memoryCleared.slice(-MAX_DAILY_HISTORY),
-    dossierCleared: dossierCleared.slice(-MAX_DAILY_HISTORY),
+    cleared: normalizeDateList(o.cleared),
+    quizCleared: normalizeDateList(o.quizCleared),
+    memoryCleared: normalizeDateList(o.memoryCleared),
+    dossierCleared: normalizeDateList(o.dossierCleared),
   };
 }
 
 function normalizeQuiz(x: unknown): QuizState {
   if (!x || typeof x !== 'object') return emptyQuiz();
   const o = x as Record<string, unknown>;
+  const bestByMode: Record<string, number> = {};
+  if (o.bestByMode && typeof o.bestByMode === 'object' && !Array.isArray(o.bestByMode)) {
+    for (const [k, v] of Object.entries(o.bestByMode as Record<string, unknown>)) {
+      const n = Math.floor(num(v));
+      if (k && n > 0) bestByMode[k] = n;
+    }
+  }
   return {
     bestScore: Math.floor(num(o.bestScore)),
     bestStreak: Math.floor(num(o.bestStreak)),
     rounds: Math.floor(num(o.rounds)),
     correct: Math.floor(num(o.correct)),
+    bestByMode,
   };
 }
 

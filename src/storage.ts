@@ -1,5 +1,8 @@
-import type { Bank, Run } from './game';
+import { CHAR_MAP } from './data/characters';
+import { LEVELS } from './levels';
+import { countTiles, type Bank, type Cell, type Grid, type Run, type Tile } from './game';
 import { emptyProgress, normalizeProgress, type Progress } from './progress';
+import { TRACKS } from './audio';
 
 export interface Settings {
   cardSize: number;
@@ -71,28 +74,100 @@ export const defaultSave = (): Save => ({
   tutorialSeen: [],
 });
 
+const int = (x: unknown, fallback = 0, min = 0, max = Number.MAX_SAFE_INTEGER): number => {
+  if (typeof x !== 'number' || !Number.isFinite(x)) return fallback;
+  return Math.min(max, Math.max(min, Math.floor(x)));
+};
+
+/** 星级：只保留正整数关卡键与 0–3 的整数星数（0 星不保存） */
+function sanitizeStars(raw: unknown): Record<number, number> {
+  const out: Record<number, number> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const id = Number(k);
+    if (!Number.isInteger(id) || id <= 0) continue;
+    const stars = int(v, 0, 0, 3);
+    if (stars > 0) out[id] = stars;
+  }
+  return out;
+}
+
+/** 最高分：只保留正整数关卡键与非负整数分 */
+function sanitizeBest(raw: unknown): Record<number, number> {
+  const out: Record<number, number> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const id = Number(k);
+    if (!Number.isInteger(id) || id <= 0) continue;
+    const best = int(v, 0);
+    if (best > 0) out[id] = best;
+  }
+  return out;
+}
+
+/** 角色收录：键必须是非空字符串，次数取正整数（0 次不算收录） */
+function sanitizeSeen(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!k) continue;
+    const n = int(v, 0);
+    if (n > 0) out[k] = n;
+  }
+  return out;
+}
+
+function sanitizeSettings(base: Settings, raw: unknown): Settings {
+  const d = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Partial<Settings>;
+  const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
+  return {
+    cardSize: int(d.cardSize, base.cardSize, 24, 110),
+    auto: bool(d.auto, base.auto),
+    music: bool(d.music, base.music),
+    musicVol: typeof d.musicVol === 'number' && Number.isFinite(d.musicVol) ? Math.min(1, Math.max(0, d.musicVol)) : base.musicVol,
+    sfxVol: typeof d.sfxVol === 'number' && Number.isFinite(d.sfxVol) ? Math.min(1, Math.max(0, d.sfxVol)) : base.sfxVol,
+    track: int(d.track, base.track, 0, Math.max(0, TRACKS.length - 1)),
+    fxScanlines: bool(d.fxScanlines, base.fxScanlines === true),
+    safeArea: bool(d.safeArea, base.safeArea !== false),
+    reduceMotion: bool(d.reduceMotion, base.reduceMotion === true),
+  };
+}
+
+function sanitizeBank(base: Bank, raw: unknown): Bank {
+  const d = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Partial<Bank>;
+  return {
+    hints: int(d.hints, base.hints, 0, 9),
+    shuffles: int(d.shuffles, base.shuffles, 0, 9),
+    coffee: int(d.coffee, base.coffee, 0, 9),
+  };
+}
+
 /**
  * 把任意来源的存档数据补全为当前结构（v1 → v2 迁移）。
  * - 缺失的字段使用默认值，已有字段保留
  * - v1 没有逐关记录：由旧的星级与最高分补出近似进度
- * - 非法数据（非对象）退回默认存档
+ * - 非法字段（类型不对、越界、非对象）逐项清洗，坏数据不会让界面崩溃
  */
 export function normalizeSave(input: unknown): Save {
   const base = defaultSave();
-  const d = (input && typeof input === 'object' ? input : {}) as Partial<Save>;
-  const merged = {
-    ...base,
-    ...d,
-    settings: { ...base.settings, ...(d.settings || {}) },
-    bank: { ...base.bank, ...(d.bank || {}) },
-  };
+  const d = (input && typeof input === 'object' && !Array.isArray(input) ? input : {}) as Partial<Save>;
+  const stars = sanitizeStars(d.stars);
+  const best = sanitizeBest(d.best);
+  const unlocked = int(d.unlocked, base.unlocked, 1, Math.max(1, LEVELS.length));
   return {
-    ...merged,
+    ...base,
     v: 3,
-    progress: normalizeProgress(d.progress, { stars: merged.stars, best: merged.best }),
+    unlocked,
+    stars,
+    best,
+    seen: sanitizeSeen(d.seen),
+    plays: int(d.plays, 0),
+    settings: sanitizeSettings(base.settings, d.settings),
+    bank: sanitizeBank(base.bank, d.bank),
+    progress: normalizeProgress(d.progress, { stars, best }),
     recent: normalizeRecent(d.recent),
     tutorialSeen: Array.isArray(d.tutorialSeen) ? d.tutorialSeen.filter((x) => typeof x === 'string').slice(0, 20) : [],
-  } as Save;
+  };
 }
 
 /** 校验并裁掉过量的战绩记录；坏数据不会污染存档 */
@@ -117,7 +192,7 @@ export function normalizeRecent(raw: unknown): RecentRun[] {
       at: Number.isFinite(Number(r.at)) ? Number(r.at) : 0,
     });
   }
-  return out.sort((a, b) => b.at - a.at).slice(0, MAX_RECENT * 2);
+  return out.sort((a, b) => b.at - a.at).slice(0, MAX_RECENT);
 }
 
 /** 记一条战绩：同一个玩法 + 同一标题 + 同一天，只保留更高分的那次 */
@@ -148,13 +223,84 @@ export function writeSave(s: Save) {
   }
 }
 
+/**
+ * 校验并修复一份存档里的「未完成对局」。
+ *
+ * 存档可能来自旧版本（关卡尺寸已变）、被手动改坏，或写到一半：
+ * - 关卡 id 必须存在；棋盘尺寸必须与关卡一致
+ * - 每个格子只能是空位、立柱或一个合法的角色牌（角色存在、id 不重复）
+ * - 每种角色的数量必须是偶数（否则这局永远清不完）
+ * 任何一条不满足就丢弃这份存档（返回 null），避免读档后关卡卡死或崩溃。
+ */
+export function sanitizeRun(raw: unknown): Run | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Partial<Run>;
+  const levelId = Number(r.levelId);
+  if (!Number.isInteger(levelId) || levelId < 1 || levelId > LEVELS.length) return null;
+  const level = LEVELS[levelId - 1];
+  if (!Array.isArray(r.grid) || r.grid.length !== level.rows) return null;
+  const ids = new Set<number>();
+  const grid: Grid = [];
+  for (const row of r.grid) {
+    if (!Array.isArray(row) || row.length !== level.cols) return null;
+    const out: Cell[] = [];
+    for (const cell of row) {
+      if (cell === null || cell === undefined) {
+        out.push(null);
+        continue;
+      }
+      if (typeof cell !== 'object') return null;
+      const t = cell as Partial<Tile>;
+      if (typeof t.id !== 'number' || !Number.isFinite(t.id) || ids.has(t.id)) return null;
+      ids.add(t.id);
+      if (t.wall === true) {
+        out.push({ id: t.id, t: '#', veil: false, wall: true });
+        continue;
+      }
+      if (typeof t.t !== 'string' || !CHAR_MAP[t.t]) return null;
+      out.push({ id: t.id, t: t.t, veil: t.veil === true });
+    }
+    grid.push(out);
+  }
+  const tiles = countTiles(grid);
+  if (tiles <= 0) return null;
+  const counts = new Map<string, number>();
+  grid.forEach((row) =>
+    row.forEach((c) => {
+      if (c && !c.wall) counts.set(c.t, (counts.get(c.t) ?? 0) + 1);
+    }),
+  );
+  for (const n of counts.values()) if (n % 2 !== 0) return null;
+
+  const timeLeft = typeof r.timeLeft === 'number' && Number.isFinite(r.timeLeft) ? r.timeLeft : 0;
+  if (timeLeft <= 0) return null;
+  const totalTime = Math.max(timeLeft, typeof r.totalTime === 'number' && Number.isFinite(r.totalTime) ? r.totalTime : timeLeft);
+  const found = Array.isArray(r.found) ? r.found.filter((x): x is string => typeof x === 'string' && !!CHAR_MAP[x]) : [];
+  const carried = sanitizeBank({ hints: 0, shuffles: 0, coffee: 0 }, r.carried);
+  return {
+    levelId,
+    grid,
+    timeLeft,
+    totalTime,
+    score: int(r.score, 0),
+    combo: int(r.combo, 0),
+    maxCombo: Math.max(int(r.combo, 0), int(r.maxCombo, 0)),
+    hints: int(r.hints, 0),
+    shuffles: int(r.shuffles, 0),
+    coffee: int(r.coffee, 0),
+    pairsDone: int(r.pairsDone, 0, 0, tiles / 2),
+    pairsTotal: tiles / 2,
+    mistakes: int(r.mistakes, 0),
+    found,
+    carried,
+  };
+}
+
 export function loadRun(): Run | null {
   try {
     const raw = localStorage.getItem(RUN_KEY);
     if (!raw) return null;
-    const r = JSON.parse(raw) as Run;
-    if (!r || !Array.isArray(r.grid)) return null;
-    return r;
+    return sanitizeRun(JSON.parse(raw));
   } catch {
     return null;
   }
@@ -193,8 +339,19 @@ export function importSaveText(text: string): ImportResult {
   // 至少要有一点像样的进度，避免导入一个空壳把原有存档冲掉
   const levels = Object.keys(save.progress.levels).length;
   const seen = Object.keys(save.seen).length;
-  const daily = save.progress.daily.cleared.length;
-  if (levels === 0 && seen === 0 && daily === 0 && save.recent.length === 0) {
+  const d = save.progress.daily;
+  const daily = new Set([
+    ...d.cleared,
+    ...(d.quizCleared ?? []),
+    ...(d.memoryCleared ?? []),
+    ...(d.dossierCleared ?? []),
+  ]).size;
+  const played =
+    save.progress.quiz.rounds > 0 ||
+    save.progress.memory.games > 0 ||
+    save.progress.dossier.rounds > 0 ||
+    save.plays > 0;
+  if (levels === 0 && seen === 0 && daily === 0 && save.recent.length === 0 && !played) {
     return { ok: false, reason: '这份存档看起来是空的，已拒绝覆盖' };
   }
   return { ok: true, save, summary: { levels, seen, daily, recent: save.recent.length } };

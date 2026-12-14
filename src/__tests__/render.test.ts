@@ -10,6 +10,7 @@ import { Journal } from '../Journal';
 import { HowTo } from '../HowTo';
 import { SaveTools } from '../SaveTools';
 import { defaultSave } from '../storage';
+import { LEVELS } from '../levels';
 
 const noop = () => {};
 const p = defaultSave();
@@ -41,11 +42,20 @@ describe('smoke render（服务端渲染，验证组件树不会抛错）', () =
     expect(renderToString(h(CaseBoard, { profile: p, onBack: noop }))).toContain('一桩命案');
     const levels = renderToString(h(LevelSelect, { profile: p, onBack: noop, onPlay: noop }));
     expect(levels).toContain('选择关卡');
-    expect(levels).toContain('40'); // 第 40 关的卡片存在
-    expect(levels).toContain('120'); // 星星总数 = 40 关 × 3
+    expect(levels).toContain('50'); // 第 50 关的卡片存在
+    expect(levels).toContain('150'); // 星星总数 = 50 关 × 3
     expect(renderToString(h(Gallery, { profile: p, onBack: noop }))).toContain('收藏');
     expect(renderToString(h(Journal, { profile: p, onBack: noop }))).toContain('梦境日志');
     expect(renderToString(h(HowTo, { onClose: noop }))).toContain('玩法说明');
     expect(renderToString(h(SaveTools, { profile: p, onImport: noop }))).toContain('导出存档');
+  });
+
+  it('关卡选择在解锁全部关卡后列出 50 关，新形状标签齐全', () => {
+    const all = defaultSave();
+    all.unlocked = LEVELS.length;
+    const html = renderToString(h(LevelSelect, { profile: all, onBack: noop, onPlay: noop }));
+    for (const l of LEVELS) expect(html).toContain(l.zh);
+    for (const tag of ['双翼', '金字塔', '拱门', '回旋']) expect(html).toContain(tag);
+    expect(html).toContain('150'); // 星星总数 = 50 关 × 3
   });
 });

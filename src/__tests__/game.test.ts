@@ -140,13 +140,23 @@ describe('跨宇宙客串', () => {
 });
 
 describe('新增关卡', () => {
-  it('第 25–40 关已追加，且 ID 连续', () => {
-    expect(LEVELS.length).toBe(40);
+  it('第 25–50 关已追加，且 ID 连续', () => {
+    expect(LEVELS.length).toBe(50);
     LEVELS.forEach((l, i) => expect(l.id).toBe(i + 1));
-    for (const id of [25, 26, 27, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]) {
+    for (const id of [25, 26, 27, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50]) {
       const l = LEVELS[id - 1];
       const r = solveBoard(buildGrid(l), l.gravity, 6000);
       expect(r).not.toBe('dead');
+    }
+  });
+
+  it('第 41–50 关：新增形状仍能生成可回放的棋盘，且每关都有多对可连', () => {
+    for (const l of LEVELS.filter((x) => x.id >= 41)) {
+      const { grid, order } = buildGridWithOrder(l);
+      expect(order, `第 ${l.id} 关走了兜底分支`).not.toBeNull();
+      replay(grid, l.gravity, order!);
+      expect(countTiles(grid), `第 ${l.id} 关牌数`).toBe(layout(l).tiles.length);
+      expect(findMove(grid), `第 ${l.id} 关`).not.toBeNull();
     }
   });
 

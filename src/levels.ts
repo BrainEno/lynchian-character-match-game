@@ -1,7 +1,20 @@
 import type { UniverseId } from './data/characters';
 
 export type Gravity = 'none' | 'down' | 'up' | 'left' | 'right' | 'centerH' | 'centerV';
-export type Shape = 'rect' | 'diamond' | 'ring' | 'cross' | 'hourglass' | 'holes' | 'twin' | 'stairs' | 'frame';
+export type Shape =
+  | 'rect'
+  | 'diamond'
+  | 'ring'
+  | 'cross'
+  | 'hourglass'
+  | 'holes'
+  | 'twin'
+  | 'stairs'
+  | 'frame'
+  | 'wings'
+  | 'pyramid'
+  | 'arch'
+  | 'spiral';
 
 export interface Level {
   id: number;
@@ -107,5 +120,15 @@ export const LEVELS: Level[] = [
   L(38, '象人归来', 'The Elephant Man Returns', '旧时代的剧院：立柱、暗场与缓慢的坠落。', 13, 8, 22, ['em', 'eh', 'ss'], 'em', 4.9, 'down', 'rect', { walls: true, blackout: 20 }),
   L(39, '红幕之前', 'Before the Curtain', '全明星阵容：几乎所有的规则都登场，但没有一项会同时出现。', 14, 8, 32, 'all', 'wh', 4.3, 'centerH', 'hourglass', { veil: true, drift: 18 }),
   L(40, '第 430 号房间', 'Room 430', '最后一间房：灯会灭，牌会换位，咖啡只剩最后一杯。', 14, 8, 36, 'all', 'tp', 4.0, 'centerV', 'frame', { veil: true, walls: true, drift: 16, blackout: 18, hints: 2, shuffles: 2, coffee: 1 }),
-
+  // ---- 第四辑（第 41 关起）：新增四种棋盘形状（双翼 / 金字塔 / 拱门 / 回旋），仍然只追加 ----
+  L(41, '双翼', 'Twin Wings', '一对翅膀向两侧展开：牌从左右向中线合拢。', 13, 8, 20, ['bv', 'md', 'tp'], 'bv', 4.9, 'centerH', 'wings', { hints: 3, shuffles: 2, coffee: 1 }),
+  L(42, '回旋', 'The Spiral', '回旋的长廊：牌向左滑动，红幕遮住内圈。', 12, 7, 18, ['md', 'ie', 'lh'], 'md', 4.8, 'left', 'spiral', { veil: true }),
+  L(43, '金字塔', 'The Pyramid', '金字塔的阶梯：牌向下坠落，偶尔有人换位。', 12, 8, 22, ['du', 'em', 'ss'], 'du', 4.7, 'down', 'pyramid', { drift: 22 }),
+  L(44, '拱门', 'The Arch', '拱门之下：灯会熄灭，牌向中线聚拢。', 12, 8, 20, ['em', 'eh', 'wh'], 'eh', 4.7, 'centerV', 'arch', { blackout: 22 }),
+  L(45, '两盏灯之间', 'Between Two Lights', '双翼张开，红幕与停电轮番上阵。', 13, 8, 23, 'all', 'ie', 4.5, 'centerH', 'wings', { veil: true, blackout: 20 }),
+  L(46, '回旋走廊', 'The Corridor', '回旋的走廊里，红幕后的面孔悄悄换位。', 12, 7, 22, 'all', 'wh', 4.4, 'none', 'spiral', { veil: true, drift: 20, hints: 2 }),
+  L(47, '金字塔之下', 'Beneath the Pyramid', '金字塔内部：牌上下合拢，灯偶尔熄灭。', 12, 7, 20, ['du', 'wh', 'md'], 'du', 4.5, 'centerV', 'pyramid', { blackout: 20 }),
+  L(48, '拱门之夜', 'Night of the Arch', '三张面孔藏在拱门里：红幕、换位与下坠。', 11, 7, 18, ['em', 'eh', 'ie', 'ss'], 'em', 4.7, 'down', 'arch', { veil: true, drift: 22 }),
+  L(49, '双翼收拢', 'Folding Wings', '双翼向中线收拢，牌会偷偷换位。', 14, 8, 26, 'all', 'lh', 4.3, 'centerV', 'wings', { drift: 18, hints: 2 }),
+  L(50, '最后的螺旋', 'The Last Spiral', '终章：回旋、红幕、停电、换位与向上漂浮，咖啡只剩最后一杯。', 14, 8, 33, 'all', 'tp', 4.0, 'up', 'spiral', { veil: true, drift: 16, blackout: 18, hints: 2, shuffles: 2, coffee: 1 }),
 ];

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { CHARACTERS, UNI } from './data/characters';
 import { LEVELS } from './levels';
-import { collectionByUniverse, currentStreak, dailyDoneOn, dailyQuizDoneOn, dailyMemoryDoneOn, emptyDossier } from './progress';
+import { collectionByUniverse, currentStreak, dailyDoneOn, dailyQuizDoneOn, dailyMemoryDoneOn, dailyDossierDoneOn, emptyDossier, longestPerfectRun, quizBest } from './progress';
 import { dateKey } from './daily';
 import type { Save } from './storage';
 
@@ -36,11 +36,11 @@ export function CaseBoard({ profile, onBack }: Props) {
   const achievements: Ach[] = [
     { id: 'l1', name: '第一杯咖啡', desc: '通关第 1 关', ok: (profile.stars[1] || 0) > 0 },
     { id: 'l10', name: '红房间常客', desc: '通关 10 个关卡', ok: clearedLevels >= 10 },
-    { id: 'l30', name: '梦境尽头', desc: '通关全部 40 关', ok: clearedLevels >= LEVELS.length },
+    { id: 'l30', name: '梦境尽头', desc: `通关全部 ${LEVELS.length} 关`, ok: clearedLevels >= LEVELS.length },
     { id: 's45', name: '三星收藏家', desc: '累计获得 60 颗星', ok: totalStars >= 60 },
     { id: 's90', name: '完美梦境', desc: '全部关卡三星', ok: clearedLevels > 0 && totalStars >= LEVELS.length * 3 },
     { id: 'c20', name: '面孔初识', desc: '收录 20 位角色', ok: seenN >= 20 },
-    { id: 'c70', name: '全员档案', desc: '收录全部 70 位角色', ok: seenN >= 70 },
+    { id: 'c70', name: '全员档案', desc: `收录全部 ${CHARACTERS.length} 位角色`, ok: seenN >= CHARACTERS.length },
     { id: 'd1', name: '今夜入梦', desc: '完成一次每日挑战', ok: profile.progress.daily.cleared.length >= 1 },
     { id: 'd3', name: '连续入梦', desc: '每日挑战连续 3 天', ok: profile.progress.daily.longest >= 3 },
     { id: 'd7', name: '一周不醒', desc: '每日挑战连续 7 天', ok: profile.progress.daily.longest >= 7 },
@@ -54,7 +54,11 @@ export function CaseBoard({ profile, onBack }: Props) {
     { id: 'ds10', name: '档案室常客', desc: '累计结案 10 桩', ok: dossier.wins >= 10 },
     { id: 'dsCombo', name: '直觉的代价', desc: '一桩命案里连对 6 次', ok: dossier.bestStreak >= 6 },
     { id: 'ds1000', name: '深夜探长', desc: '一桩命案单局 1000 分', ok: dossier.bestScore >= 1000 },
-    { id: 'qsilent', name: '静默俱乐部', desc: '在看不见脸的模式下拿到 800 分', ok: quiz.bestScore >= 800 },
+    { id: 'qsilent', name: '静默俱乐部', desc: '在看不见脸的模式下拿到 800 分', ok: quizBest(quiz, 'silent') >= 800 },
+    { id: 'qflash', name: '闪电手', desc: '闪电模式单局 1200 分', ok: quizBest(quiz, 'flash') >= 1200 },
+    { id: 'qmarathon', name: '长夜漫漫', desc: '马拉松模式单局 3000 分', ok: quizBest(quiz, 'marathon') >= 3000 },
+    { id: 'd30', name: '晨昏不分', desc: '每日挑战连续 30 天', ok: profile.progress.daily.longest >= 30 },
+    { id: 'p7', name: '四重梦境 ×7', desc: '连续 7 天完成四种每日挑战', ok: longestPerfectRun(profile.progress.daily) >= 7 },
   ];
 
   const got = achievements.filter((a) => a.ok).length;
@@ -84,6 +88,7 @@ export function CaseBoard({ profile, onBack }: Props) {
             <div className="case-line"><span>今日连连看</span><b>{dailyDoneOn(profile.progress.daily, today) ? '已完成' : '未完成'}</b></div>
             <div className="case-line"><span>今日指认</span><b>{dailyQuizDoneOn(profile.progress.daily, today) ? '已完成' : '未完成'}</b></div>
             <div className="case-line"><span>今日翻牌</span><b>{dailyMemoryDoneOn(profile.progress.daily, today) ? '已完成' : '未完成'}</b></div>
+            <div className="case-line"><span>今日案卷</span><b>{dailyDossierDoneOn(profile.progress.daily, today) ? '已完成' : '未完成'}</b></div>
           </section>
 
           <section className="case-card">

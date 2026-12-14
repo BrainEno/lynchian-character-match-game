@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { UNI } from './data/characters';
+import { CHARACTERS, UNI } from './data/characters';
+import { LEVELS } from './levels';
 import { calendarMonth, perfectDays, perfectStreak, type DailyKind, type DailyState } from './progress';
 import { dateKey, shiftMonth } from './daily';
-import { drawShareCard } from './share';
 import { ShareCard } from './ShareCard';
 import type { Save } from './storage';
 
@@ -37,7 +37,7 @@ export function Journal({ profile, onBack }: { profile: Save; onBack: () => void
   const doneTotal = cells.filter((c) => c.date && c.done.length > 0).length;
   const monthCap = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
   const picked = pick ? cells.find((c) => c.date === pick) : null;
-  const seenTotal = Object.values(profile.seen).filter((n) => n > 0).length;
+  const seenTotal = CHARACTERS.filter((c) => (profile.seen[c.id] ?? 0) > 0).length;
 
   const q = profile.progress.quiz;
   const m = profile.progress.memory;
@@ -191,8 +191,8 @@ export function Journal({ profile, onBack }: { profile: Save; onBack: () => void
             </button>
             <div className="journal-best static">
               <span style={{ color: KIND_META.link.color }}>连连看</span>
-              <b>{Math.max(0, ...Object.values(profile.stars)) * 0 + Object.values(profile.progress.levels).filter((r) => r.clears > 0).length}</b>
-              <em>关通关 · {Object.values(profile.progress.levels).reduce((a, r) => a + r.bestStars, 0)} 颗星</em>
+              <b>{Object.values(profile.progress.levels).filter((r) => r.clears > 0).length}</b>
+              <em>关通关 · {Object.values(profile.progress.levels).reduce((a, r) => a + r.bestStars, 0)} 颗星 / 共 {LEVELS.length * 3}</em>
             </div>
           </div>
         </section>
@@ -242,17 +242,4 @@ export function Journal({ profile, onBack }: { profile: Save; onBack: () => void
       {sharing && <ShareCard info={sharing} onClose={() => setSharing(null)} />}
     </div>
   );
-}
-
-/** 便于在别处复用：生成一张 1:1 的「收藏进度」卡（目前未接入 UI，保留导出以免 tree-shake 掉画布代码） */
-export function collectionCardUrl(profile: Save): string {
-  const have = Object.values(profile.seen).filter((n) => n > 0).length;
-  return drawShareCard({
-    kind: 'link',
-    title: '角色收藏',
-    subtitle: 'COLLECTION',
-    score: have,
-    lines: [`共 70 位梦中人`, `已收录 ${have} 位`],
-    date: dateKey(),
-  });
 }

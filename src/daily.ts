@@ -57,10 +57,18 @@ export interface DailyPlan {
   seed: number;
 }
 
+/**
+ * 每日连连看只从最初收录的 40 个关卡里抽取。
+ *
+ * 之后无论再追加多少新关卡，每一天对应的关卡都不会改变——
+ * 否则同一天里，更新前玩到的「今日梦境」和更新后就不再是同一张棋盘。
+ */
+const DAILY_POOL = LEVELS.slice(0, 40);
+
 /** 由日期决定使用哪一关、哪个种子。同一日期永远得到同一结果 */
 export function dailyPlan(key: string): DailyPlan {
   const seed = hashSeed(`lynchlink-daily:${key}`);
-  const level = LEVELS[seed % LEVELS.length];
+  const level = DAILY_POOL[seed % DAILY_POOL.length];
   return { levelId: level.id, seed };
 }
 
@@ -86,8 +94,10 @@ export function boardFingerprint(grid: Built['grid']): string {
     .join('/');
 }
 
+export type DailyMemorySizeId = '4x3' | '4x4' | '4x5' | '4x6' | '6x4' | '6x5';
+
 export interface DailyMemoryPlan {
-  sizeId: '4x3' | '4x4' | '4x5' | '4x6' | '6x4' | '6x5';
+  sizeId: DailyMemorySizeId;
   seed: number;
 }
 

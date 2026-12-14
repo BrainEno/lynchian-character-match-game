@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CHARACTERS, UNI, type Character } from './data/characters';
 import { Portrait } from './art/Sprite';
 import { audio } from './audio';
-import { applyQuizResult, markDailyQuiz } from './progress';
+import { applyQuizResult, markDailyQuiz, quizBest } from './progress';
 import { addRecent } from './storage';
 import { dateKey } from './daily';
 import { ShareCard } from './ShareCard';
@@ -57,6 +57,9 @@ interface Answer {
   picked: string | null;
   ok: boolean;
 }
+
+/** 每日指认的通过线：5 题里至少答对 3 题 */
+const DAILY_QUIZ_PASS = 3;
 
 const buzz = (ms: number | number[]) => {
   try { navigator.vibrate?.(ms); } catch { /* unsupported */ }
@@ -186,8 +189,15 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     setPhase('result');
     onProfile((p) => {
       const progress = (() => {
-        const next = applyQuizResult(p.progress, { score: finalScore, streak: finalBestStreak, rounds, correct });
-        if (isDaily && dailyKey) {
+        const next = applyQuizResult(p.progress, {
+          score: finalScore,
+          streak: finalBestStreak,
+          rounds,
+          correct,
+          mode: isDaily ? 'daily' : modeRef.current.id,
+        });
+        // 每日指认：答对 3 题以上才算完成（避免 0 分也把「今日指认」点亮）
+        if (isDaily && dailyKey && correct >= DAILY_QUIZ_PASS) {
           return { ...next, daily: markDailyQuiz(next.daily, dailyKey) };
         }
         return next;
@@ -330,7 +340,8 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
   const start = (m: ModeDef = activeMode) => {
     clearTimers();
     const rand = isDaily && dailySeed != null ? seededRand(dailySeed) : Math.random;
-    const count = isDaily ? 5 : (m.id === 'flash' ? 60 : m.total); // enough questions for flash
+    // 闪电模式每题最少约 0.75 秒（答对后的停顿），60 秒内最多答 80 题；备 120 题避免题库提前用完
+    const count = isDaily ? 5 : (m.id === 'flash' ? 120 : m.total);
     const qs = makeQuestions(count, rand, isDaily ? 'classic' : m.id);
     S.current = { score: 0, streak: 0, bestStreak: 0, lives: m.lives, correctCount: 0, answers: [] };
     questionsRef.current = qs;
@@ -410,7 +421,7 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
             <p>
               {isDaily
                 ? '今天的档案已经摆在桌上。五张面孔，五个问题，只有今天这一轮。'
-                : <>红房间里有七十张面孔。有人从幕后走出来，有人只留下一句台词。<br />你能认出他们是谁吗？</>}
+                : <>红房间里有 {CHARACTERS.length} 张面孔。有人从幕后走出来，有人只留下一句台词。<br />你能认出他们是谁吗？</>}
             </p>
 
             {!isDaily && (
@@ -436,9 +447,9 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
             </div>
             {!isDaily && <p className="quiz-mode-desc">{m.desc}</p>}
 
-            {(profile.progress.quiz?.bestScore ?? 0) > 0 && (
+            {quizBest(profile.progress.quiz, isDaily ? 'daily' : mode) > 0 && (
               <p style={{ marginTop: 10, fontSize: '.85rem', opacity: .8 }}>
-                最高分 {(profile.progress.quiz?.bestScore ?? 0)} · 最长连对 {(profile.progress.quiz?.bestStreak ?? 0)}
+                本模式最高分 {quizBest(profile.progress.quiz, isDaily ? 'daily' : mode)} · 最长连对 {(profile.progress.quiz?.bestStreak ?? 0)}
               </p>
             )}
             <div className="row">
@@ -533,8 +544,11 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                 {!isDaily && m.id === 'abyss' ? ' · 深渊模式' : ''}
               </span>
             </p>
-            {(profile.progress.quiz?.bestScore ?? 0) > 0 && (
-              <div className="carry-note">历史最高分 {Math.max((profile.progress.quiz?.bestScore ?? 0), score)}</div>
+            {isDaily && correctCount < DAILY_QUIZ_PASS && (
+              <div className="carry-note">答对 {DAILY_QUIZ_PASS} 题以上才算完成今日指认（这次不计入）。</div>
+            )}
+            {quizBest(profile.progress.quiz, isDaily ? 'daily' : m.id) > 0 && (
+              <div className="carry-note">本模式最高分 {Math.max(quizBest(profile.progress.quiz, isDaily ? 'daily' : m.id), score)}</div>
             )}
 
             {answers.length > 0 && (
