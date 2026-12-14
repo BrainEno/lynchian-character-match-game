@@ -2,6 +2,11 @@
 
 所有脚本都在仓库根目录之外也能直接调用（脚本会自动切换到仓库根目录）。每个脚本都支持 `--help`。
 
+> **`npm run doctor` 与 `npm run setup` 目前由 Node 实现**（`scripts/doctor.mjs` / `scripts/setup.mjs`），
+> 因为 Windows 上需要**真正执行安装**（winget / rustup / sdkmanager），而 shell 版本只能给出提示。
+> 两者的平台参数保持一致（`web | desktop | android | ios | all`），用法可以直接迁移。
+> 想用原来的 shell 版本：`npm run doctor:sh` / `npm run setup:sh`。
+
 > 参考了 [lyric-forge-ktv/scripts](https://github.com/BrainEno/lyric-forge-ktv/tree/main/scripts) 的组织方式：
 > 统一的环境体检、`--mode` 式的构建入口、产物输出到 `release/` 并生成 SHA-256 校验文件。
 
@@ -20,8 +25,8 @@ npm run check         # 4. 提交前的一键质量检查（与 CI 相同）
 
 | 脚本 | npm 别名 | 用途 | 平台 |
 | --- | --- | --- | --- |
-| `doctor.sh [web\|desktop\|android\|ios\|all]` | `npm run doctor` | 环境体检，缺失项会给出修复命令，缺失时退出码为 1 | 全部 |
-| `setup.sh [--android] [--ios] [--desktop] [--all] [--install]` | `npm run setup` | 安装 npm 依赖，添加 Rust 目标，生成 `src-tauri/gen` 移动端工程 | 全部 |
+| `doctor.sh [web\|desktop\|android\|ios\|all]` | `npm run doctor:sh`（主入口是 `doctor.mjs`） | 环境体检，缺失项会给出修复命令，缺失时退出码为 1 | 全部 |
+| `setup.sh [--android] [--ios] [--desktop] [--all] [--install]` | `npm run setup:sh`（主入口是 `setup.mjs`） | 安装 npm 依赖，添加 Rust 目标，生成 `src-tauri/gen` 移动端工程 | 全部 |
 | `dev_web.sh [--prod] [--port N]` | `dev:web` / `dev:web:prod` | 网页端：Vite 开发服务器；`--prod` 用生产构建做离线验证 | 全部 |
 | `dev_desktop.sh [--build]` | — | 桌面端：`tauri dev` 调试窗口；`--build` 生成安装包 | 全部 |
 | `dev_android.sh [--run\|--build\|--install\|--logs] [--host]` | `dev:android` / `install:apk` | Android：在真机运行、安装 APK、查看日志 | 全部（需要 adb 与设备） |
