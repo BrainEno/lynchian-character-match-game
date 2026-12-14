@@ -22,7 +22,7 @@
 2. [道具与结转](#道具与结转)
 3. [关卡与机制](#关卡与机制)
 4. [本地运行（网页端）](#本地运行网页端)
-5. [开发环境体检与一键安装](#开发环境体检与一键安装)
+5. [开发环境与调试脚本](#开发环境与调试脚本)
 6. [离线使用](#离线使用)
 7. [桌面端（Tauri）](#桌面端tauri)
 8. [移动端（Android / iOS）](#移动端android--ios)
@@ -143,33 +143,48 @@ npm run preview    # 在 http://localhost:4173 预览生产构建（会启用离
 | `npm run typecheck` | TypeScript 类型检查 |
 | `npm run icon` | 重新生成应用图标 `public/icon-512.png`（由 `scripts/make-icon.mjs` 绘制） |
 
-## 开发环境体检与一键安装
+## 开发环境与调试脚本
 
-第一次在这台电脑上开发时，先跑体检：
+仓库里有两套**互补**的脚本，`npm run doctor` / `npm run setup` 已经统一到 Node 实现（跨平台、Windows 上能自动安装），其余日常命令沿用 shell 脚本：
+
+| 你想要的 | 用什么 | 特点 |
+| --- | --- | --- |
+| 体检、一键装环境 | `npm run doctor` / `npm run setup`（Node 实现） | Windows 上**真的会装**（winget / rustup / sdkmanager）；有安卓模拟器一键启动 |
+| 日常调试、构建、清理 | `npm run dev:web` / `npm run check` / `npm run build:apk` / `npm run clean`（shell 实现） | 细分入口，产物统一输出到 `release/` |
+
+第一次在这台电脑上开发：
 
 ```bash
 npm ci
-npm run doctor        # 逐项检查 Node / Rust / WebView2 / JDK / Android SDK…，缺什么直接给命令
+npm run doctor          # 逐项检查 Node / Rust / WebView2 / JDK / Android SDK…，缺什么给什么命令
 ```
 
-Windows 上可以让它**自动装齐**（Node、Rust、MSVC、WebView2；加 `--android` 再装 JDK/SDK/NDK/AVD）：
+Windows 上可以让它**自动装齐**（Node、Rust、MSVC、WebView2；再装安卓那一套）：
 
 ```bash
-npm run setup             # 桌面端环境
-npm run android:setup     # 加上安卓环境（约 4-5 GB，最慢的一步）
+npm run setup              # 桌面端环境
+npm run setup:android      # 加上 JDK / SDK / NDK / 系统镜像 / AVD（约 4-5 GB）
 ```
 
 安装脚本会先检测再安装、可重复运行，中途失败重跑会从断点继续。macOS / Linux 上 `npm run setup` 只打印对应命令，不擅自改动系统。
 
+### 命令一览
+
 | 命令 | 作用 |
 | --- | --- |
-| `npm run doctor` | 环境体检（全平台） |
-| `npm run doctor:android` | 只检查安卓相关项 |
-| `npm run setup` | Windows 一键装桌面端环境 |
-| `npm run android:setup` | Windows 一键装安卓环境 |
+| `npm run doctor [web\|desktop\|android\|ios\|all]` | 环境体检；`npm run doctor:android` 只看安卓 |
+| `npm run setup` / `npm run setup:android` | 准备环境（Windows 自动安装，其它平台给命令） |
+| `npm run dev:web` / `npm run dev:web:prod` | 网页端调试 / 生产构建预览（验证离线） |
+| `npm run desktop:dev` / `npm run desktop:build` | 桌面端调试 / 打包 |
+| `npm run android:emulator` / `npm run android:dev` | **启动安卓模拟器 / 装进模拟器调试** |
+| `npm run build:apk` / `npm run install:apk` | 构建调试 APK / 构建并安装到手机 |
+| `npm run dev:ios` / `npm run build:ios` | iOS 调试 / 编译检查（仅 macOS） |
+| `npm run check` | 提交前一键检查（类型检查、单测、构建、shellcheck、cargo check） |
+| `npm run clean` | 清理产物与缓存 |
 | `npm run lint:scripts` | 校验安装脚本与 Tauri 配置（CI 也会跑） |
 
-> 详细步骤与故障排查：[`docs/DESKTOP.md`](./docs/DESKTOP.md)、[`docs/ANDROID.md`](./docs/ANDROID.md)。
+> 两个入口的完整说明：[`scripts/README.md`](./scripts/README.md)（shell 脚本）与
+> [`docs/DESKTOP.md`](./docs/DESKTOP.md) / [`docs/ANDROID.md`](./docs/ANDROID.md)（环境、打包、模拟器、故障排查）。
 
 ### Windows 双击脚本
 
@@ -398,7 +413,10 @@ scripts/
 ├── verify-config.mjs  Tauri 配置与 npm 脚本校验（含自测）
 ├── lint-ps1.mjs       PowerShell 脚本静态检查（CI 用）
 ├── make-icon.mjs      图标生成脚本
-└── windows/*.bat      Windows 双击脚本
+├── windows/*.bat      Windows 双击脚本
+├── doctor.sh / setup.sh / check_all.sh / clean.sh …   日常调试与构建（shell）
+└── _common.sh         上面这些脚本共用的函数库
+release/               APK 与安装包产物（已加入 .gitignore）
 ```
 
 ## 技术栈

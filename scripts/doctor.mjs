@@ -34,7 +34,44 @@ const IS_MAC = osPlatform() === 'darwin';
 const IS_LINUX = osPlatform() === 'linux';
 const args = new Set(process.argv.slice(2));
 const JSON_OUT = args.has('--json');
-const WANT_MOBILE = args.has('--mobile') || args.has('--android') || args.has('--ios');
+
+/**
+ * 平台参数：all | web | desktop | android | ios
+ * 与 scripts/doctor.sh 的约定保持一致（两个入口的用法可以互相迁移）。
+ * 为了兼容旧用法，也接受 --android / --ios / --desktop / --web / --all。
+ */
+const PLATFORMS = ['all', 'web', 'desktop', 'android', 'ios'];
+const FLAGS = new Set(['--json', '--no-color', '--mobile', '--android', '--ios', '--desktop', '--web', '--all', '-h', '--help']);
+const positional = [...args].filter((a) => !a.startsWith('-'));
+
+if (args.has('-h') || args.has('--help')) {
+  console.log(`用法：node scripts/doctor.mjs [${PLATFORMS.join(' | ')}] [--json] [--no-color]
+
+  all       检查当前系统能跑的所有平台（默认）
+  web       只要网页端：Node / npm / 依赖 / dist
+  desktop   Node + Rust + 当前系统的桌面依赖（WebView2 / Xcode / WebKitGTK）
+  android   Node + Rust + JDK / SDK / NDK / 模拟器 / AVD / 虚拟化
+  ios       Node + Rust + Xcode / CocoaPods / 模拟器
+
+  --json      输出机器可读结果（CI 用）
+  --no-color  关闭颜色
+
+示例：npm run doctor:android
+`);
+  process.exit(0);
+}
+
+const unknown = positional.filter((a) => !PLATFORMS.includes(a));
+if (unknown.length) {
+  console.error(`未知参数：${unknown.join(', ')}（可选 ${PLATFORMS.join(' | ')}，加 --help 查看用法）`);
+  process.exit(2);
+}
+void FLAGS;
+
+const TARGET = positional[0] ?? 'all';
+/** 是否检查某个平台 */
+const want = (p) => TARGET === 'all' || TARGET === p;
+const WANT_MOBILE = want('android') || want('ios');
 const NO_COLOR = args.has('--no-color') || !!process.env.NO_COLOR || !process.stdout.isTTY;
 
 const C = {
@@ -251,7 +288,7 @@ const LABEL = { ok: 'OK', warn: '注意', fail: '缺失', skip: '跳过' };
 function printHuman() {
   const sections = [...new Set(results.map((r) => r.section))];
   console.log('');
-  console.log(`${C.bold}红房间 · 开发环境体检${C.reset}  ${C.dim}${osPlatform()} ${release()} · node ${process.versions.node}${C.reset}`);
+  console.log(`${C.bold}红房间 · 开发环境体检${C.reset}  ${C.dim}${TARGET} · ${osPlatform()} ${release()} · node ${process.versions.node}${C.reset}`);
   console.log(`${C.dim}项目：${ROOT}${C.reset}`);
   console.log(`${C.dim}需要修复时直接复制「修复」那一行的命令。${C.reset}`);
   for (const s of sections) {
@@ -281,16 +318,16 @@ function main() {
     console.error('请在仓库根目录运行：npm run doctor');
     process.exit(2);
   }
-  checkFrontend();
+  if (want('web') || want('desktop')) checkFrontend();
   checkRust();
   checkTauriCli();
-  checkDesktopDeps();
-  const sdk = checkAndroid();
-  checkIos();
+  if (want('desktop')) checkDesktopDeps();
+  const sdk = want('android') ? checkAndroid() : null;
+  if (want('ios')) checkIos();
 
   const fail = results.filter((r) => r.status === 'fail');
   if (JSON_OUT) {
-    console.log(JSON.stringify({ platform: osPlatform(), release: release(), node: process.versions.node, androidSdk: sdk ?? null, mobile: WANT_MOBILE, ok: fail.length === 0, results }, null, 2));
+    console.log(JSON.stringify({ target: TARGET, platform: osPlatform(), release: release(), node: process.versions.node, androidSdk: sdk ?? null, mobile: WANT_MOBILE, ok: fail.length === 0, results }, null, 2));
   } else {
     printHuman();
   }

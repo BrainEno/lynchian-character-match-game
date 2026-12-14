@@ -223,6 +223,20 @@ for (const wf of readdirSync('.github/workflows').filter((f) => f.endsWith('.yml
 }
 
 /* ------------------------------------------------------------------ */
+/* 4b. 两套脚本入口的一致性                                           */
+/* ------------------------------------------------------------------ */
+{
+  const doctorSh = readFileSync('scripts/doctor.sh', 'utf8');
+  const doctorMjs = readFileSync('scripts/doctor.mjs', 'utf8');
+  // 两个体检入口必须接受同一组平台参数
+  const shTargets = /web \| desktop \| android \| ios \| all/.test(doctorSh);
+  const mjsTargets = /\['all', 'web', 'desktop', 'android', 'ios'\]/.test(doctorMjs);
+  if (!shTargets) fail('scripts/doctor.sh 的平台参数说明与约定不一致');
+  if (!mjsTargets) fail("scripts/doctor.mjs 的 PLATFORMS 应包含 all/web/desktop/android/ios");
+  if (shTargets && mjsTargets) notes.push('doctor.sh 与 doctor.mjs 的平台参数一致');
+}
+
+/* ------------------------------------------------------------------ */
 /* 5. Android 版本一致性                                              */
 /* ------------------------------------------------------------------ */
 const mobile = readFileSync('.github/workflows/mobile.yml', 'utf8');

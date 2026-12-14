@@ -32,9 +32,11 @@ jobs:
           node scripts/doctor.mjs --no-color --json > /tmp/doctor.json || true
           node -e "const d=require('/tmp/doctor.json'); if(!d.results.length) process.exit(1); console.log('检查项：', d.results.length)"
 
-
       - name: 单元测试
         run: npm test
 
       - name: 生产构建
         run: npm run build
+
+      - name: 脚本静态检查（shellcheck）
+        run: shellcheck -x scripts/*.sh

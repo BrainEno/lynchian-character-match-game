@@ -2,6 +2,13 @@
 /**
  * 开发环境一键入口 · `npm run setup` / `npm run android:setup`
  *
+ * 参数（与 scripts/setup.sh 的约定一致，两边可以互相迁移）：
+ *   --desktop   桌面端工具链（默认）
+ *   --android   加上 JDK / SDK / NDK / 模拟器 / AVD
+ *   --ios       加上 iOS 相关提示（仅 macOS 有意义）
+ *   --all       等同于 --android --desktop
+ *   --check     只看缺什么，不做任何改动
+ *
  * - Windows：转交给 scripts/setup-windows.ps1（winget + rustup + Android SDK 全自动）
  * - macOS / Linux：没有把握替用户改动系统，只打印「这一段复制粘贴」的命令
  *
@@ -18,8 +25,10 @@ import { findSdk, listAvds, listNdks, paths } from './lib/android.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
-const WANT_ANDROID = argv.includes('--android') || argv.includes('-Android') || argv.includes('--mobile');
-const CHECK = argv.includes('--check') || argv.includes('-Check');
+const WANT_ANDROID = argv.includes('--android') || argv.includes('-Android') || argv.includes('--mobile') || argv.includes('--all');
+const WANT_IOS = argv.includes('--ios') || argv.includes('--all');
+const DESKTOP_ONLY = argv.includes('--desktop') && !WANT_ANDROID;
+const CHECK = argv.includes('--check') || argv.includes('-Check') || argv.includes('--dry-run');
 const IS_WIN = process.platform === 'win32';
 const IS_MAC = process.platform === 'darwin';
 
@@ -42,6 +51,7 @@ if (IS_WIN) {
   const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps1];
   if (WANT_ANDROID) args.push('-Android');
   if (CHECK) args.push('-Check');
+  if (DESKTOP_ONLY) args.push('-Skip', 'jdk,android,targets,avd', '-Android');
   console.log(`${C.cyan}▸${C.reset} 使用 ${shell} 运行一键安装脚本`);
   const r = spawnSync(shell, args, { stdio: 'inherit', cwd: ROOT });
   process.exit(r.status ?? 0);
@@ -68,6 +78,18 @@ console.log('');
 for (const [label, cmd] of lines) {
   console.log(`  ${label}`);
   console.log(`    ${C.cyan}${cmd}${C.reset}`);
+}
+if (WANT_IOS) {
+  console.log('');
+  console.log(`${C.bold}iOS${C.reset}  ${C.dim}${mac ? '' : '（仅 macOS 可构建 iOS）'}${C.reset}`);
+  if (mac) {
+    console.log(`  需要 Xcode 与 CocoaPods：`);
+    console.log(`    ${C.cyan}xcode-select --install && brew install cocoapods${C.reset}`);
+    console.log(`  添加 Rust 目标：${C.cyan}rustup target add aarch64-apple-ios aarch64-apple-ios-sim${C.reset}`);
+    console.log(`  ${C.dim}详见 docs/ANDROID.md 的 iOS 一节。${C.reset}`);
+  } else {
+    console.log(`  ${C.dim}Windows / Linux 无法编译 iOS；用 CI 的 macos runner 或一台 Mac。见 docs/ANDROID.md。${C.reset}`);
+  }
 }
 if (WANT_ANDROID) {
   const sdk = findSdk();
