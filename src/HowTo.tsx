@@ -48,7 +48,7 @@ const PAGES: Page[] = [
       '连对加成，失误扣命；不同模式的时间与命数不同。',
       '「静默俱乐部」全程看不见脸，只凭台词与出处指认。',
     ],
-    tip: '答完之后会给答案与作品出处，顺手就把 70 位角色记下来了。',
+    tip: `答完之后会给答案与作品出处，顺手就把 ${CHARACTERS.length} 位角色记下来了。`,
   },
   {
     id: 'memory',
@@ -86,7 +86,7 @@ const PAGES: Page[] = [
     color: '#ff9a1a',
     goal: '每天的棋盘、题目与牌桌都由日期决定：同一天，所有人一样。',
     steps: [
-      '四种玩法各有一份每日挑战，完成会记进日历。',
+      '四种玩法各有一份每日挑战，完成会记进日历（每日指认答对 3 题以上才算完成）。',
       '同一天四种全清 =「四重梦境」，日历上会亮金框。',
       '日历与最近战绩都在「梦境日志」里，可以生成分享卡。',
     ],
@@ -153,7 +153,7 @@ export function HowTo({ onClose, initial }: { onClose: () => void; initial?: Pag
           </div>
         </div>
         <p className="howto-count">
-          七十张面孔来自 {new Set(CHARACTERS.map((c) => c.u)).size} 条作品线 · 全部离线可玩
+          {CHARACTERS.length} 张面孔来自 {new Set(CHARACTERS.map((c) => c.u)).size} 条作品线 · 全部离线可玩
         </p>
       </div>
     </div>

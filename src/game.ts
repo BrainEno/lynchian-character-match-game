@@ -65,6 +65,32 @@ function inShape(shape: Shape, r: number, c: number, R: number, C: number): bool
       return c <= (r / (R - 1)) * (C - 1) * 0.9 + 2;
     case 'frame':
       return r < 2 || r >= R - 2 || c < 2 || c >= C - 2;
+    case 'wings': {
+      // 双翼：中央走廊向左右展开成一对翅膀
+      const dx = Math.abs(c - cx) / (C / 2);
+      const dy = Math.abs(r - cy) / (R / 2);
+      return dy <= 0.28 + 0.72 * dx && dx + dy <= 1.22;
+    }
+    case 'pyramid': {
+      // 金字塔：顶层最窄，每往下一行左右各宽一格
+      const pad = Math.floor(((R - 1 - r) / (R - 1)) * ((C - 2) / 2));
+      return c >= pad && c <= C - 1 - pad;
+    }
+    case 'arch': {
+      // 拱门：上半满，下半只留两侧立柱与底部一条横梁
+      const half = Math.floor(R / 2);
+      if (r < half) return true;
+      return c < 2 || c >= C - 2 || r === R - 1;
+    }
+    case 'spiral': {
+      // 回旋：一圈实心、一圈空心，空心圈只留一条通往下一圈的窄道
+      const ring = Math.min(r, c, R - 1 - r, C - 1 - c);
+      if (ring % 2 === 0) return true;
+      const midR = Math.floor((R - 1) / 2);
+      const midC = Math.floor((C - 1) / 2);
+      if (ring % 4 === 1) return r === R - 1 - ring && c === midC;
+      return c === C - 1 - ring && r === midR;
+    }
   }
 }
 

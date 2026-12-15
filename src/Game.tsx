@@ -64,6 +64,10 @@ const SHAPE: Record<string, string> = {
   twin: '双岛',
   stairs: '阶梯',
   frame: '边框',
+  wings: '双翼',
+  pyramid: '金字塔',
+  arch: '拱门',
+  spiral: '回旋',
 };
 
 export const mechanics = (l: Level) => {
@@ -244,6 +248,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const discard = useRef(false);
+  const lostRecorded = useRef(false);
 
   useEffect(() => {
     const ids = timeouts.current;
@@ -306,6 +311,25 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         setPhase('lost');
         if (!isDaily) writeRun(null);
         audio.lose();
+        // 失败局也记入逐关记录（attempts / bestCombo），但不改变星级与最高分。
+        // 用 ref 保证同一局只记一次（计时器的闭包可能被重跑）。
+        if (!isDaily && !lostRecorded.current) {
+          lostRecorded.current = true;
+          const today = dateKey();
+          onProfile((p) => ({
+            ...p,
+            progress: applyResult(p.progress, {
+              levelId,
+              won: false,
+              stars: 0,
+              score: 0,
+              maxCombo: cur.maxCombo,
+              timeLeft: 0,
+              date: today,
+              daily: false,
+            }),
+          }));
+        }
         return;
       }
       const stale = performance.now() - lastMatch.current > 6000;
@@ -366,7 +390,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       if (!isDaily && tickN.current % 20 === 0) writeRun(runRef.current);
     }, 250);
     return () => clearInterval(id);
-  }, [phase, level.drift, level.blackout, later]);
+  }, [phase, level.drift, level.blackout, later, isDaily, levelId, onProfile]);
 
   // 离开对局中（暂停 / 通关 / 失败）时，取消未完成的停电并恢复正常画面
   useEffect(() => {

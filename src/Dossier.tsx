@@ -5,7 +5,7 @@ import { audio } from './audio';
 import { applyDossierResult, markDailyDossier } from './progress';
 import { dateKey } from './daily';
 import { hashSeed, seededRand } from './rng';
-import { buildRound, type ClueKind, type Round } from './dossier/logic';
+import { buildRound, shouldFinishRound, type ClueKind, type Round } from './dossier/logic';
 import type { Save } from './storage';
 import { addRecent } from './storage';
 import { ShareCard } from './ShareCard';
@@ -104,6 +104,8 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
   const lockRef = useRef(false);
   /** 已走完的轮数（用 ref 计数，避免在 setState 更新器里做副作用） */
   const roundNoRef = useRef(0);
+  /** 本页第几局（普通对局「再来一桩」时换题，避免每次都是同一组题） */
+  const runCountRef = useRef(0);
 
   const later = useCallback((fn: () => void, ms: number) => {
     timers.current.push(window.setTimeout(fn, ms));
@@ -144,14 +146,16 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
       if (missed && mode.roundClock) setLives(nextLives);
       roundNoRef.current += 1;
       setIndex(roundNoRef.current);
-      if (nextLives <= 0 || roundNoRef.current >= limit) finish();
+      if (shouldFinishRound({ roundClock: mode.roundClock, lives: nextLives, roundsDone: roundNoRef.current, limit })) finish();
       else nextRound();
     },
     [limit, finish, nextRound, mode.roundClock, lives],
   );
 
   const start = () => {
-    randRef.current = seededRand(seed + 7);
+    runCountRef.current += 1;
+    // 每局换一个种子（普通对局），每日案卷仍然固定用当天种子，保证所有人同题
+    randRef.current = seededRand(seed + 7 + (isDaily ? 0 : runCountRef.current));
     usedRef.current = new Set();
     setScore(0);
     setStreak(0);
@@ -283,6 +287,13 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
           <span className="stat-label">连击 </span>
           <b>×{streak}</b>
         </div>
+        {phase === 'play' && mode.roundClock > 0 && (
+          <div className="stat quiz-lives" aria-label={`剩余 ${lives} 次机会`}>
+            {Array.from({ length: 3 }).map((_, i) => (
+              <span key={i} className={i < lives ? 'life on' : 'life off'}>●</span>
+            ))}
+          </div>
+        )}
         <div className={'stat stat-time' + (!mode.clock && !mode.roundClock ? ' hide' : '')}>
           <b>{mode.clock ? clock.toFixed(0) : roundClock.toFixed(1)}s</b>
         </div>
@@ -331,7 +342,7 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
             </div>
           )}
           {!Number.isFinite(limit) && (
-            <div className="dossier-progress endless">
+            <div className="dossier-progress endless" aria-label={`第 ${index + 1} 轮`}>
               <i className="on" />
               <i className="on" />
               <i className="now" />

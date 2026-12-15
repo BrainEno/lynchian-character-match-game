@@ -9,7 +9,7 @@ import { HowTo } from './HowTo';
 import { Dossier } from './Dossier';
 import { SpriteSheet } from './art/Sprite';
 import { audio } from './audio';
-import { dailyBoard, dailyDossierSeed, dailyMemoryPlan, dailyQuizPlan, dateKey } from './daily';
+import { dailyBoard, dailyDossierSeed, dailyMemoryPlan, dailyQuizPlan, dateKey, type DailyMemorySizeId } from './daily';
 import { loadRun, loadSave, resetAll, writeRun, writeSave, defaultSave, type Save } from './storage';
 import type { Grid, Run } from './game';
 
@@ -43,7 +43,7 @@ export default function App() {
   const [quizDailySeed, setQuizDailySeed] = useState<number | undefined>(undefined);
   const [memoryDailyKey, setMemoryDailyKey] = useState<string | null>(null);
   const [memoryDailySeed, setMemoryDailySeed] = useState<number | undefined>(undefined);
-  const [memoryDailySizeId, setMemoryDailySizeId] = useState<'4x3' | '4x4' | '4x5' | '4x6' | '6x4' | '6x5' | undefined>(undefined);
+  const [memoryDailySizeId, setMemoryDailySizeId] = useState<DailyMemorySizeId | undefined>(undefined);
   const [dossierDailyKey, setDossierDailyKey] = useState<string | null>(null);
   const [dossierDailySeed, setDossierDailySeed] = useState<number | undefined>(undefined);
   /** 首次进入：弹一次玩法说明（存进存档，之后不再打扰） */

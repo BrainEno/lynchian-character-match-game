@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CHARACTERS, CHAR_MAP } from './data/characters';
 import { Portrait } from './art/Sprite';
 import { audio } from './audio';
-import { applyMemoryResult, markDailyMemory } from './progress';
+import { applyMemoryResult, applyMemoryStart, markDailyMemory } from './progress';
 import { seededRand } from './rng';
 import type { Save } from './storage';
 import { addRecent } from './storage';
@@ -142,6 +142,8 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     clearFlipBack();
     clearPeek();
     clearMatchToast();
+    // 开局就记一局（中途离开也会计入累计局数）
+    onProfile((p) => ({ ...p, progress: applyMemoryStart(p.progress) }));
     const deck = buildDeck(s.pairs, deckRand());
     // Peek: show all cards face up briefly.
     setCards(deck.map((c) => ({ ...c, state: 'up' as CardState })));
@@ -166,8 +168,8 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
       phaseRef.current = 'play';
       peekRef.current = null;
     }, peekMs);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clearTimer, clearFlipBack, clearPeek, clearMatchToast, size, isDaily, dailySeed]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clearTimer, clearFlipBack, clearPeek, clearMatchToast, onProfile, size, isDaily, dailySeed]);
 
   const onFlip = (index: number) => {
     if (phaseRef.current !== 'play' || lockRef.current) return;
@@ -258,6 +260,19 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
         flipBackRef.current = null;
       }, 750);
     }
+  };
+
+  /** 回到介绍页（从结算页点「换个难度」或返回）：停掉所有未完成的计时器 */
+  const backToIntro = () => {
+    clearPeek();
+    clearTimer();
+    clearFlipBack();
+    clearMatchToast();
+    setFlipped([]);
+    setLock(false);
+    lockRef.current = false;
+    setPhase('intro');
+    phaseRef.current = 'intro';
   };
 
   const onSizeChange = (s: SizeOption) => {
@@ -453,7 +468,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
               </div>
             )}
             <div className="row">
-              {!isDaily && <button className="btn" onClick={() => { clearPeek(); clearTimer(); clearFlipBack(); setPhase('intro'); phaseRef.current = 'intro'; }}>换个难度</button>}
+              {!isDaily && <button className="btn" onClick={backToIntro}>换个难度</button>}
               <button className="btn" onClick={() => setSharing(true)}>分享战绩</button>
               <button className="btn" onClick={() => start(size)}>再来一次</button>
               <button className="btn primary" onClick={onBack}>返回</button>

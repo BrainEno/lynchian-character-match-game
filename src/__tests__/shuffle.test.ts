@@ -26,7 +26,7 @@ const typeCounts = (g: Grid) => {
 };
 
 describe('洗牌带证明', () => {
-  it('27 关每关洗两次，结果都附带可回放的消除序列', () => {
+  it('每一关洗两次，结果都附带可回放的消除序列', () => {
     for (const l of LEVELS) {
       for (let i = 0; i < 2; i++) {
         const s = shuffleCertified(buildGrid(l), l.gravity, seededRand(l.id * 31 + i));

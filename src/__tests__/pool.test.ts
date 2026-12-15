@@ -8,7 +8,7 @@ const reports = auditAll();
 const byId = (id: number) => reports.find((r) => r.id === id)!;
 
 describe('角色池审计', () => {
-  it('全部 27 关的客串标注与实际角色一致', () => {
+  it('全部关卡的客串标注与实际角色一致', () => {
     expect(auditProblems(reports, LEVELS)).toEqual([]);
   });
 

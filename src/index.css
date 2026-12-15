@@ -689,7 +689,7 @@ input[type=range] { accent-color: var(--glow); width: 120px; }
 .quiz-options.is-lines { grid-template-columns: 1fr; }
 .quiz-options.is-lines .quiz-opt { font-size: .84rem; line-height: 1.7; padding: .8rem .9rem; }
 .quiz-hud { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.quiz-lives { display: inline-flex; gap: 4px; letter-spacing: 0; }
+.quiz-lives, .dossier .quiz-lives { display: inline-flex; gap: 4px; letter-spacing: 0; }
 .quiz-lives .life { font-size: .95rem; transition: opacity .2s, color .2s; }
 .quiz-lives .life.on { color: #ff6a5a; text-shadow: 0 0 10px #ff3a2a; }
 .quiz-lives .life.off { color: #3a2a2a; text-shadow: none; }

@@ -7,6 +7,8 @@
  * 因此 100% 离线可用，导出分辨率也稳定（1080×1350，适合发朋友圈 / X / IG）。
  */
 
+import { CHARACTERS } from './data/characters';
+
 export type ShareKind = 'link' | 'dossier' | 'quiz' | 'memory';
 
 export interface ShareInfo {
@@ -318,7 +320,7 @@ export function drawShareCard(info: ShareInfo): string {
   g.fillText('“The owls are not what they seem.”', pad, H - pad - 26);
   g.font = `500 22px ${SANS}`;
   g.fillStyle = 'rgba(226, 178, 150, .4)';
-  g.fillText('七十张面孔 · 四种玩法 · 一条会拐弯的闪电', pad, H - pad + 22);
+  g.fillText(`${CHARACTERS.length} 张面孔 · 四种玩法 · 一条会拐弯的闪电`, pad, H - pad + 22);
 
   return canvas.toDataURL('image/png');
 }
