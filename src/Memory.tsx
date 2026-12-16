@@ -8,6 +8,7 @@ import type { Save } from './storage';
 import { addRecent } from './storage';
 import { dateKey } from './daily';
 import { ShareCard } from './ShareCard';
+import { dailyResultShareText } from './dailyShare';
 
 interface SizeOption {
   id: MemorySizeId;
@@ -485,6 +486,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
             stars: result.stars,
             lines: [`${result.pairs} 对全部配对`, `${result.moves} 步 · ${fmt(result.seconds)}`],
             date: dailyKey ?? dateKey(),
+            shareText: isDaily ? dailyResultShareText({ date: dailyKey ?? dateKey(), mode: 'memory', score: Math.max(0, 1000 - result.moves * 10) }) : undefined,
           }}
           onClose={() => setSharing(false)}
         />
