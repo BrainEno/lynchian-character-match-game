@@ -2,15 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CHARACTERS, UNI, type Character } from './data/characters';
 import { Portrait } from './art/Sprite';
 import { audio } from './audio';
-import { applyQuizResult, markDailyQuiz, quizBest } from './progress';
+import { applyQuizResult, markDailyQuiz, quizBest, quizBestStreak } from './progress';
 import { addRecent } from './storage';
 import { dateKey } from './daily';
 import { ShareCard } from './ShareCard';
 import { seededRand } from './rng';
+import { dailyResultShareText } from './dailyShare';
 import type { Save } from './storage';
 
-type Kind = 'who' | 'quote' | 'work' | 'pick-line';
-type ModeId = 'classic' | 'abyss' | 'flash' | 'silent' | 'marathon';
+export type Kind = 'who' | 'quote' | 'work' | 'pick-line';
+export type ModeId = 'classic' | 'abyss' | 'flash' | 'silent' | 'marathon';
 
 interface ModeDef {
   id: ModeId;
@@ -25,7 +26,7 @@ interface ModeDef {
   noFace?: boolean;
 }
 
-const MODES: ModeDef[] = [
+export const QUIZ_MODES: ModeDef[] = [
   { id: 'classic', label: '经典', sub: '10 题 · 12 秒', desc: '10 道题，3 条命，稳稳指认。', total: 10, roundTime: 12, globalTime: 0, lives: 3 },
   { id: 'flash',   label: '闪电', sub: '60 秒快答',   desc: '60 秒内答尽可能多，3 条命，手要快。', total: 999, roundTime: 0, globalTime: 60, lives: 3 },
   { id: 'abyss',   label: '深渊', sub: '20 题 · 10 秒', desc: '20 道题，只有 2 条命，没有余裕。', total: 20, roundTime: 10, globalTime: 0, lives: 2 },
@@ -33,9 +34,9 @@ const MODES: ModeDef[] = [
   { id: 'marathon', label: '马拉松', sub: '30 题 · 8 秒', desc: '30 道题，每题 8 秒，2 条命——看你能撑到第几题。', total: 30, roundTime: 8, globalTime: 0, lives: 2 },
 ];
 
-const MODE_MAP: Record<ModeId, ModeDef> = Object.fromEntries(MODES.map((m) => [m.id, m])) as Record<ModeId, ModeDef>;
+const MODE_MAP: Record<ModeId, ModeDef> = Object.fromEntries(QUIZ_MODES.map((m) => [m.id, m])) as Record<ModeId, ModeDef>;
 
-interface Question {
+export interface Question {
   kind: Kind;
   character: Character;
   options: string[];
@@ -119,7 +120,7 @@ function makeQuestion(ch: Character, kind: Kind, rand: () => number): Question {
   return { kind, character: ch, options, answer, prompt: kind === 'quote' ? ch.line : ch.zh };
 }
 
-function makeQuestions(count: number, rand: () => number, mode: ModeId): Question[] {
+export function makeQuestions(count: number, rand: () => number, mode: ModeId): Question[] {
   // For large counts (flash), cycle through shuffled pools.
   const out: Question[] = [];
   let pool = shuffle(CHARACTERS, rand);
@@ -153,11 +154,15 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
   const [globalLeft, setGlobalLeft] = useState(0);
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [sharing, setSharing] = useState(false);
+  const [visibilityPaused, setVisibilityPaused] = useState(false);
 
   const q = questions[index];
   const timerRef = useRef<number | null>(null);
   const globalRef = useRef<number | null>(null);
   const nextRef = useRef<number | null>(null);
+  const nextDueRef = useRef(0);
+  const pausedAdvanceRemainingRef = useRef(0);
+  const visibilityPausedRef = useRef(false);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const pickedRef = useRef(picked);
@@ -181,6 +186,7 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
   }, []);
 
   useEffect(() => () => clearTimers(), [clearTimers]);
+
 
   const finish = useCallback((finalScore: number, finalBestStreak: number, rounds: number, correct: number) => {
     if (phaseRef.current === 'result') return;
@@ -234,8 +240,60 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     }
   }, [finish]);
 
+  /**
+   * Answer feedback is intentionally visible briefly, then the next prompt advances
+   * automatically. Also expose this action to the player: the old UI disabled every
+   * option after an answer but gave no indication that the game was waiting to advance.
+   * Keep the ref guard so a manual click and the queued timeout can never advance twice.
+   */
+  const advanceAnswered = useCallback(() => {
+    if (phaseRef.current !== 'play' || pickedRef.current === null) return;
+    if (nextRef.current !== null) {
+      window.clearTimeout(nextRef.current);
+      nextRef.current = null;
+    }
+    if (S.current.lives <= 0) {
+      finish(S.current.score, S.current.bestStreak, S.current.answers.length, S.current.correctCount);
+      return;
+    }
+    advance(indexRef.current + 1);
+  }, [advance, finish]);
+
+  const queueAdvance = useCallback((delay: number) => {
+    if (nextRef.current !== null) window.clearTimeout(nextRef.current);
+    nextDueRef.current = Date.now() + delay;
+    nextRef.current = window.setTimeout(() => {
+      nextRef.current = null;
+      nextDueRef.current = 0;
+      advanceAnswered();
+    }, delay);
+  }, [advanceAnswered]);
+
+  // Freeze clocks and feedback transitions while the app is backgrounded.
+  useEffect(() => {
+    const onVisibility = () => {
+      const hidden = document.visibilityState === 'hidden';
+      if (hidden && !visibilityPausedRef.current) {
+        visibilityPausedRef.current = true;
+        setVisibilityPaused(true);
+        pausedAdvanceRemainingRef.current = nextRef.current !== null
+          ? Math.max(0, nextDueRef.current - Date.now()) : 0;
+        clearTimers();
+      } else if (!hidden && visibilityPausedRef.current) {
+        visibilityPausedRef.current = false;
+        setVisibilityPaused(false);
+        if (phaseRef.current === 'play' && pickedRef.current !== null) {
+          queueAdvance(pausedAdvanceRemainingRef.current || 1);
+          pausedAdvanceRemainingRef.current = 0;
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [clearTimers, queueAdvance]);
+
   const commitAnswer = useCallback((option: string | null) => {
-    if (phaseRef.current !== 'play' || pickedRef.current !== null) return;
+    if (phaseRef.current !== 'play' || visibilityPausedRef.current || pickedRef.current !== null) return;
     const curQ = questionsRef.current[indexRef.current];
     if (!curQ) return;
     // stop per-question timer (global keeps running in flash)
@@ -278,20 +336,13 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     setCorrectCount(S.current.correctCount);
     setAnswers(S.current.answers);
 
-    const delay = ok ? 750 : 1300;
-    nextRef.current = window.setTimeout(() => {
-      if (phaseRef.current !== 'play') return;
-      if (S.current.lives <= 0) {
-        finish(S.current.score, S.current.bestStreak, S.current.answers.length, S.current.correctCount);
-        return;
-      }
-      advance(indexRef.current + 1);
-    }, delay);
-  }, [advance, clearTimers, finish, onProfile]);
+    const delay = ok ? 1100 : 1500;
+    queueAdvance(delay);
+  }, [queueAdvance, clearTimers, finish, onProfile]);
 
   // per-question countdown (classic/abyss/daily)
   useEffect(() => {
-    if (phase !== 'play' || picked !== null) return;
+    if (phase !== 'play' || picked !== null || visibilityPaused) return;
     const m = modeRef.current;
     if (m.roundTime <= 0) return;
     timerRef.current = window.setInterval(() => {
@@ -309,11 +360,11 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     return () => {
       if (timerRef.current) { window.clearInterval(timerRef.current); timerRef.current = null; }
     };
-  }, [phase, picked, index, commitAnswer]);
+  }, [phase, picked, index, commitAnswer, visibilityPaused]);
 
   // global countdown (flash)
   useEffect(() => {
-    if (phase !== 'play') return;
+    if (phase !== 'play' || visibilityPaused) return;
     const m = modeRef.current;
     if (m.globalTime <= 0) return;
     globalRef.current = window.setInterval(() => {
@@ -335,7 +386,7 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     return () => {
       if (globalRef.current) { window.clearInterval(globalRef.current); globalRef.current = null; }
     };
-  }, [phase, finish]);
+  }, [phase, finish, visibilityPaused]);
 
   const start = (m: ModeDef = activeMode) => {
     clearTimers();
@@ -426,7 +477,7 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
 
             {!isDaily && (
               <div className="memory-sizes quiz-modes">
-                {MODES.map((opt) => (
+                {QUIZ_MODES.map((opt) => (
                   <button
                     key={opt.id}
                     className={'memory-size' + (opt.id === mode ? ' on' : '')}
@@ -449,7 +500,7 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
 
             {quizBest(profile.progress.quiz, isDaily ? 'daily' : mode) > 0 && (
               <p style={{ marginTop: 10, fontSize: '.85rem', opacity: .8 }}>
-                本模式最高分 {quizBest(profile.progress.quiz, isDaily ? 'daily' : mode)} · 最长连对 {(profile.progress.quiz?.bestStreak ?? 0)}
+                本模式最高分 {quizBest(profile.progress.quiz, isDaily ? 'daily' : mode)} · 本模式最长连对 {quizBestStreak(profile.progress.quiz, isDaily ? 'daily' : mode)}
               </p>
             )}
             <div className="row">
@@ -459,7 +510,8 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
           </div>
         )}
 
-        {phase === 'play' && q && (
+        {visibilityPaused && phase === 'play' && <div className="pause-banner" role="status">已暂停 · 回到游戏即可继续</div>}
+      {phase === 'play' && q && (
           <div className="quiz-card" key={`${index}-${q.character.id}-${q.kind}`}>
             <div className="quiz-qhead">
               <div className="eyebrow">{kindLabel(q.kind)}</div>
@@ -519,12 +571,20 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                 </div>
 
                 {picked !== null && (
-                  <div className={`quiz-feedback ${picked === q.answer ? 'ok' : 'bad'}`}>
-                    {picked === '__timeout__' ? '时间到了。' : picked === q.answer ? '指认正确。' : '指认错误。'}
-                    {q.kind === 'pick-line'
-                      ? <><span className="quiz-feedback-sub"> —— {q.character.zh} 的台词是：</span><div className="quiz-feedback-line">“{q.answer}”</div></>
-                      : <>{' '}答案：<b>{q.answer}</b><span className="quiz-feedback-sub"> —— {q.character.zh} · {q.character.work}</span></>}
-                  </div>
+                  <>
+                    <div className={`quiz-feedback ${picked === q.answer ? 'ok' : 'bad'}`} aria-live="polite">
+                      {picked === '__timeout__' ? '时间到了。' : picked === q.answer ? '指认正确。' : '指认错误。'}
+                      {q.kind === 'pick-line'
+                        ? <><span className="quiz-feedback-sub"> —— {q.character.zh} 的台词是：</span><div className="quiz-feedback-line">“{q.answer}”</div></>
+                        : <>{' '}答案：<b>{q.answer}</b><span className="quiz-feedback-sub"> —— {q.character.zh} · {q.character.work}</span></>}
+                    </div>
+                    <div className="quiz-next-row">
+                      <span className="quiz-next-hint">即将自动进入下一题</span>
+                      <button className="btn sm primary" onClick={advanceAnswered} autoFocus>
+                        {S.current.lives <= 0 || index + 1 >= m.total ? '查看结果' : '下一题 →'}
+                      </button>
+                    </div>
+                  </>
                 )}
               </div>
             </div>
@@ -580,6 +640,7 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
             score,
             lines: [`答对 ${correctCount} / ${answers.length} 题`, `最长连对 ×${bestStreak}`, `模式：${isDaily ? '每日' : m.label}`],
             date: dailyKey ?? dateKey(),
+            shareText: isDaily ? dailyResultShareText({ date: dailyKey ?? dateKey(), mode: 'quiz', score }) : undefined,
           }}
           onClose={() => setSharing(false)}
         />

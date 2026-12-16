@@ -1267,3 +1267,78 @@ input[type=range] { accent-color: var(--glow); width: 120px; }
   .journal-cell { aspect-ratio: auto; min-height: 30px; }
 }
 .app.reduce-motion .journal-cell, .app.reduce-motion .share-preview img { transition: none; }
+
+/* Visible, keyboard-operable progression for answer feedback in Quiz. */
+.quiz-next-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 14px;
+  min-height: 42px;
+}
+.quiz-next-hint {
+  color: var(--muted, #b8a7a0);
+  font-size: .82rem;
+}
+.quiz-next-row .btn:focus-visible {
+  outline: 3px solid #ffe6bd;
+  outline-offset: 3px;
+}
+@media (max-width: 520px) {
+  .quiz-next-row { justify-content: space-between; }
+  .quiz-next-row .btn { min-height: 44px; }
+}
+
+/* Historical daily challenge replay controls in the journal calendar. */
+.journal-replay {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 220, 180, .12);
+}
+.journal-replay > span {
+  color: var(--muted, #b8a7a0);
+  font-size: .78rem;
+  flex-basis: 100%;
+}
+.journal-replay .btn { min-height: 36px; }
+@media (max-width: 520px) {
+  .journal-replay { gap: 6px; }
+  .journal-replay .btn { flex: 1 1 calc(50% - 6px); }
+}
+
+/* Chapter navigation adds a readable long-range goal without changing level IDs. */
+.chapter-section { max-width: 1200px; margin: 0 auto 30px; }
+.chapter-head {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 18px;
+  padding: 14px 4px 12px; margin-bottom: 12px;
+  border-bottom: 1px solid rgba(239, 230, 210, .22);
+}
+.chapter-head h3 { margin: 5px 0 2px; font-size: 1.2rem; letter-spacing: .1em; }
+.chapter-head p { margin: 0; color: #cdb9a6; font-size: .82rem; }
+.chapter-progress { display: grid; gap: 4px; text-align: right; white-space: nowrap; font-size: .78rem; color: #cdb9a6; }
+.chapter-progress b { color: var(--cream); font-size: 1rem; }
+.chapter-progress span { color: #ffd24a; }
+.chapter-progress .chapter-mastered { color: #b8e5ad; }
+.gallery-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 22px; }
+.gallery-tools input {
+  width: min(360px, 45vw); min-height: 40px; padding: 8px 12px;
+  color: var(--cream); background: rgba(10, 4, 6, .78); border: 1px solid rgba(239, 230, 210, .28);
+  font: inherit; letter-spacing: .04em;
+}
+.gallery-tools input::placeholder { color: #a9998d; }
+.gallery-status { display: flex; align-items: center; gap: 6px; }
+.gallery-status > span { margin-left: 6px; color: #cdb9a6; font-size: .78rem; white-space: nowrap; }
+.gallery-empty { padding: 28px; color: #cdb9a6; text-align: center; }
+@media (max-width: 640px) {
+  .chapter-head { align-items: flex-start; }
+  .chapter-progress { font-size: .7rem; }
+  .gallery-tools { align-items: stretch; flex-direction: column; padding: 8px 12px; }
+  .gallery-tools input { width: 100%; }
+  .gallery-status .btn { flex: 1; padding-inline: .45rem; }
+}

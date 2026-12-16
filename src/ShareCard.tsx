@@ -19,6 +19,20 @@ export function ShareCard({ info, onClose }: { info: ShareInfo; onClose: () => v
     setUrl(drawShareCard(info));
   }, [info]);
 
+  const shareChallenge = async () => {
+    if (!info.shareText) return;
+    try {
+      if (navigator.share) await navigator.share({ title: info.title, text: info.shareText });
+      else if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(info.shareText);
+      else throw new Error('Share unavailable');
+      setState('done');
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      setState('fail');
+    }
+    window.setTimeout(() => setState('idle'), 2200);
+  };
+
   const go = async () => {
     if (!url || state === 'busy') return;
     setState('busy');
@@ -42,6 +56,7 @@ export function ShareCard({ info, onClose }: { info: ShareInfo; onClose: () => v
           <button className="btn" onClick={onClose}>
             先不分享
           </button>
+          {info.shareText && <button className="btn" onClick={shareChallenge}>分享挑战码</button>}
           <button className="btn primary" onClick={go} disabled={state === 'busy'}>
             {state === 'busy' ? '正在准备…' : state === 'done' ? '已保存 / 已分享' : state === 'fail' ? '保存失败，可长按图片' : '保存 / 分享图片'}
           </button>

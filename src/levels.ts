@@ -76,6 +76,26 @@ const L = (
   coffee: o.coffee ?? 1,
 });
 
+export interface Chapter {
+  id: number;
+  title: string;
+  subtitle: string;
+  firstLevel: number;
+  lastLevel: number;
+  focus: string;
+}
+
+/** 五幕式主线结构：每十关组成一段，可读出机制与作品主题逐步扩张。 */
+export const CHAPTER_MASTERY_STARS = 24;
+
+export const CHAPTERS: Chapter[] = [
+  { id: 1, title: '第一幕 · 小镇的裂缝', subtitle: 'THE TOWN', firstLevel: 1, lastLevel: 10, focus: '基础连线、初遇重力与红幕' },
+  { id: 2, title: '第二幕 · 红幕之后', subtitle: 'BEHIND THE CURTAIN', firstLevel: 11, lastLevel: 20, focus: '多种机制开始交错' },
+  { id: 3, title: '第三幕 · 梦境之外', subtitle: 'BEYOND THE DREAM', firstLevel: 21, lastLevel: 30, focus: '高密度棋盘与完整机制组合' },
+  { id: 4, title: '第四幕 · 另一条公路', subtitle: 'THE OTHER ROAD', firstLevel: 31, lastLevel: 40, focus: '跨作品角色与旧机制变奏' },
+  { id: 5, title: '第五幕 · 形状的回声', subtitle: 'SHAPES IN THE LODGE', firstLevel: 41, lastLevel: 50, focus: '双翼、回旋、金字塔与拱门' },
+];
+
 export const LEVELS: Level[] = [
   L(1, '双峰镇的清晨', 'Good Morning, Twin Peaks', '热身：两张相同的面孔，最多拐两个弯就能相连。', 6, 4, 6, ['tp'], 'tp', 11, 'none', 'rect', { hints: 5, shuffles: 3, coffee: 2 }),
   L(2, '猫头鹰洞穴', 'The Owls Are Not What They Seem', '更多面孔，更多线索。', 8, 5, 10, ['tp'], 'tp', 9.5, 'none', 'rect', { hints: 4, shuffles: 3, coffee: 2 }),

@@ -25,6 +25,8 @@ export interface ShareInfo {
   lines: string[];
   /** 日期 YYYY-MM-DD */
   date: string;
+  /** Optional offline challenge text token for native text sharing. */
+  shareText?: string;
 }
 
 const W = 1080;
