@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { CHARACTERS, UNI } from './data/characters';
-import { LEVELS } from './levels';
+import { CHAPTERS, CHAPTER_MASTERY_STARS, LEVELS } from './levels';
 import { collectionByUniverse, currentStreak, dailyDoneOn, dailyQuizDoneOn, dailyMemoryDoneOn, dailyDossierDoneOn, emptyDossier, longestPerfectRun, quizBest } from './progress';
 import { dateKey } from './daily';
 import type { Save } from './storage';
@@ -37,6 +37,17 @@ export function CaseBoard({ profile, onBack }: Props) {
     { id: 'l1', name: '第一杯咖啡', desc: '通关第 1 关', ok: (profile.stars[1] || 0) > 0 },
     { id: 'l10', name: '红房间常客', desc: '通关 10 个关卡', ok: clearedLevels >= 10 },
     { id: 'l30', name: '梦境尽头', desc: `通关全部 ${LEVELS.length} 关`, ok: clearedLevels >= LEVELS.length },
+    ...CHAPTERS.map((chapter) => {
+      const chapterStars = LEVELS
+        .filter((level) => level.id >= chapter.firstLevel && level.id <= chapter.lastLevel)
+        .reduce((sum, level) => sum + (profile.stars[level.id] ?? 0), 0);
+      return {
+        id: `chapter-${chapter.id}`,
+        name: `${chapter.id} 幕精通`,
+        desc: `${chapter.title}累计 ${CHAPTER_MASTERY_STARS} 星`,
+        ok: chapterStars >= CHAPTER_MASTERY_STARS,
+      };
+    }),
     { id: 's45', name: '三星收藏家', desc: '累计获得 60 颗星', ok: totalStars >= 60 },
     { id: 's90', name: '完美梦境', desc: '全部关卡三星', ok: clearedLevels > 0 && totalStars >= LEVELS.length * 3 },
     { id: 'c20', name: '面孔初识', desc: '收录 20 位角色', ok: seenN >= 20 },

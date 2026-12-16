@@ -37,6 +37,8 @@ export interface QuizState {
   correct: number;
   /** 各模式的单局最高分（键为模式 id：classic / flash / abyss / silent / marathon / daily） */
   bestByMode?: Record<string, number>;
+  /** 各模式的历史最长连对纪录；旧存档缺失时回退到全局 bestStreak */
+  bestStreakByMode?: Record<string, number>;
 }
 
 export interface MemoryBest {
@@ -189,7 +191,7 @@ export const emptyDaily = (): DailyState => ({
   dossierCleared: [],
 });
 
-export const emptyQuiz = (): QuizState => ({ bestScore: 0, bestStreak: 0, rounds: 0, correct: 0, bestByMode: {} });
+export const emptyQuiz = (): QuizState => ({ bestScore: 0, bestStreak: 0, rounds: 0, correct: 0, bestByMode: {}, bestStreakByMode: {} });
 
 export const emptyMemory = (): MemoryState => ({ best: {}, games: 0, wins: 0 });
 
@@ -233,14 +235,23 @@ export function applyResult(p: Progress, r: ResultInput): Progress {
  */
 export function markDaily(d: DailyState, date: string): DailyState {
   if (!isDateKey(date)) return d;
-  if (d.last !== null && dayDiff(d.last, date) <= 0) return d;
-  const streak = d.last !== null && dayDiff(d.last, date) === 1 ? d.streak + 1 : 1;
+  const cleared = [...new Set([...(d.cleared ?? []), date])].sort().slice(-MAX_DAILY_HISTORY);
+  const diff = d.last === null ? null : dayDiff(d.last, date);
+
+  // 往日挑战可回放并补入日历，但不能回拨“最近一次”或篡改当前连续天数。
+  if (diff !== null && diff <= 0) {
+    return cleared.length === (d.cleared ?? []).length && cleared.every((key, i) => key === d.cleared?.[i])
+      ? d
+      : { ...d, cleared };
+  }
+
+  const streak = diff === 1 ? d.streak + 1 : 1;
   return {
     ...d,
     streak,
     longest: Math.max(d.longest, streak),
     last: date,
-    cleared: [...d.cleared, date].slice(-MAX_DAILY_HISTORY),
+    cleared,
   };
 }
 
@@ -292,6 +303,15 @@ export function quizBest(quiz: QuizState | undefined, mode?: string): number {
   return byMode[mode] ?? 0;
 }
 
+/** 某个模式的历史最长连对；旧存档只能回退到没有分模式的全局值。 */
+export function quizBestStreak(quiz: QuizState | undefined, mode?: string): number {
+  if (!quiz) return 0;
+  if (!mode) return quiz.bestStreak;
+  const byMode = quiz.bestStreakByMode ?? {};
+  if (Object.keys(byMode).length === 0) return quiz.bestStreak;
+  return byMode[mode] ?? 0;
+}
+
 export interface QuizResultInput {
   score: number;
   streak: number;
@@ -305,15 +325,21 @@ export function applyQuizResult(p: Progress, r: QuizResultInput): Progress {
   const prev = p.quiz ?? emptyQuiz();
   const score = Math.max(0, Math.floor(num(r.score)));
   const bestByMode = { ...(prev.bestByMode ?? {}) };
-  if (typeof r.mode === 'string' && r.mode) bestByMode[r.mode] = Math.max(bestByMode[r.mode] ?? 0, score);
+  const bestStreakByMode = { ...(prev.bestStreakByMode ?? {}) };
+  const streak = Math.max(0, Math.floor(num(r.streak)));
+  if (typeof r.mode === 'string' && r.mode) {
+    bestByMode[r.mode] = Math.max(bestByMode[r.mode] ?? 0, score);
+    bestStreakByMode[r.mode] = Math.max(bestStreakByMode[r.mode] ?? 0, streak);
+  }
   return {
     ...p,
     quiz: {
       bestScore: Math.max(prev.bestScore, score),
-      bestStreak: Math.max(prev.bestStreak, Math.floor(num(r.streak))),
+      bestStreak: Math.max(prev.bestStreak, streak),
       rounds: prev.rounds + Math.max(0, Math.floor(num(r.rounds))),
       correct: prev.correct + Math.max(0, Math.floor(num(r.correct))),
       bestByMode,
+      bestStreakByMode,
     },
   };
 }
@@ -487,19 +513,24 @@ function normalizeDaily(x: unknown): DailyState {
 function normalizeQuiz(x: unknown): QuizState {
   if (!x || typeof x !== 'object') return emptyQuiz();
   const o = x as Record<string, unknown>;
-  const bestByMode: Record<string, number> = {};
-  if (o.bestByMode && typeof o.bestByMode === 'object' && !Array.isArray(o.bestByMode)) {
-    for (const [k, v] of Object.entries(o.bestByMode as Record<string, unknown>)) {
+  const cleanByMode = (raw: unknown): Record<string, number> => {
+    const result: Record<string, number> = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return result;
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
       const n = Math.floor(num(v));
-      if (k && n > 0) bestByMode[k] = n;
+      if (k && n > 0) result[k] = n;
     }
-  }
+    return result;
+  };
+  const bestByMode = cleanByMode(o.bestByMode);
+  const bestStreakByMode = cleanByMode(o.bestStreakByMode);
   return {
     bestScore: Math.floor(num(o.bestScore)),
     bestStreak: Math.floor(num(o.bestStreak)),
     rounds: Math.floor(num(o.rounds)),
     correct: Math.floor(num(o.correct)),
     bestByMode,
+    bestStreakByMode,
   };
 }
 

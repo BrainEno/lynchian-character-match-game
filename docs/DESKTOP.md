@@ -156,11 +156,19 @@ npm run desktop:build
 - macOS：`src-tauri/target/release/bundle/dmg/`
 - Linux：`src-tauri/target/release/bundle/deb/`、`appimage/`
 
-安装包**没有代码签名**。Windows SmartScreen 会提示「未知发布者」，点「更多信息 → 仍要运行」即可；macOS 首次打开需要右键 →「打开」。
+安装包**没有代码签名**。Windows SmartScreen 会提示「未知发布者」，点「更多信息 → 仍要运行」即可。
+
+#### macOS 下载与首次启动
+
+- 发布版 `.dmg` 会附在 [GitHub Releases](https://github.com/BrainEno/lynchian-character-match-game/releases/latest)。打开镜像后把应用拖入「应用程序」。
+- 首次启动可能被 Gatekeeper 拦截：在 Finder 对应用点右键（或 Control-点击）→「打开」→ 在确认框中再次选「打开」。因为版本未签名/公证，macOS 不会显示可验证的开发者身份；只从本仓库 Releases 下载。
+- 游戏完全离线；存档留在当前 Mac 的本地应用数据目录。跨设备迁移请在游戏内导出 / 导入存档。
+- 工作流为两种架构分别构建：Apple Silicon 下载文件名含 `aarch64`，Intel 下载文件名含 `x86_64`。下载与本机芯片匹配的 `.dmg`；Apple Silicon 也可通过 Rosetta 运行 Intel 版，但优先选原生版本。
+
 
 ### 3.4 用 CI 打包（不需要本地环境）
 
-推一个 `v*` 标签（例如 `git tag v1.0.1 && git push origin v1.0.1`），[`.github/workflows/desktop.yml`](../.github/workflows/desktop.yml) 会在 Windows / macOS / Linux 三个 runner 上构建，并把安装包挂到一个**草稿 Release**。
+推一个 `v*` 标签（例如 `git tag v1.0.1 && git push origin v1.0.1`），[`.github/workflows/desktop.yml`](../.github/workflows/desktop.yml) 会在 Windows / macOS（Apple Silicon 与 Intel）/ Linux 上构建，并发布**公开 Release**；Actions 手动运行仍只生成草稿 Release。
 
 ---
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CHARACTERS, CHAR_MAP, UNI, UNIVERSES, type UniverseId } from './data/characters';
-import { LEVELS } from './levels';
+import { CHAPTERS, CHAPTER_MASTERY_STARS, LEVELS } from './levels';
 import { Portrait } from './art/Sprite';
 import { mechanics } from './Game.tsx';
 import { SettingsPanel } from './SettingsPanel';
@@ -259,44 +259,61 @@ export function LevelSelect({
         </div>
       </div>
       <div className="scroll">
-        <div className="lv-grid">
-          {LEVELS.map((l) => {
-            const locked = l.id > profile.unlocked;
-            const st = profile.stars[l.id] || 0;
-            const u = UNI[l.theme];
-            const mech = mechanics(l);
-            return (
-              <button
-                key={l.id}
-                className={'lv-card' + (locked ? ' locked' : '')}
-                style={{ ['--accent' as string]: u.color, ['--glow' as string]: u.glow }}
-                disabled={locked}
-                onClick={() => onPlay(l.id)}
-              >
-                <span className="no">{l.id}</span>
-                <h3>{locked ? '？？？' : l.zh}</h3>
-                <div className="en">{locked ? 'Locked' : l.en}</div>
-                <div className="tags">
-                  {!locked && <span className="tag">{l.cols}×{l.rows}</span>}
-                  {!locked && mech.map((m) => <span className="tag" key={m}>{m}</span>)}
-                  {!locked && guestCount(l) > 0 && <span className="tag guest">含跨宇宙客串 {guestCount(l)} 位</span>}
+        {CHAPTERS.map((chapter) => {
+          const chapterLevels = LEVELS.filter((l) => l.id >= chapter.firstLevel && l.id <= chapter.lastLevel);
+          const cleared = chapterLevels.filter((l) => (profile.stars[l.id] ?? 0) > 0).length;
+          const stars = chapterLevels.reduce((sum, l) => sum + (profile.stars[l.id] ?? 0), 0);
+          const mastered = stars >= CHAPTER_MASTERY_STARS;
+          return (
+            <section className="chapter-section" key={chapter.id}>
+              <header className="chapter-head">
+                <div>
+                  <div className="eyebrow">{chapter.subtitle} · {String(chapter.firstLevel).padStart(2, '0')}–{String(chapter.lastLevel).padStart(2, '0')}</div>
+                  <h3>{chapter.title}</h3>
+                  <p>{chapter.focus}</p>
                 </div>
-                <div style={{ marginTop: 10, fontSize: '.85rem' }} className="stars">
-                  {locked ? (
-                    <span style={{ color: '#aaa', textShadow: 'none' }}>🔒 通关上一关解锁</span>
-                  ) : (
-                    [1, 2, 3].map((i) => (
-                      <span key={i} className={i <= st ? '' : 'off'}>
-                        ★
-                      </span>
-                    ))
-                  )}
-                  {!locked && profile.best[l.id] ? <span style={{ color: '#cdb9a6', textShadow: 'none', marginLeft: 8, fontSize: '.72rem' }}>最高 {profile.best[l.id]}</span> : null}
+                <div className="chapter-progress">
+                  <b>{cleared}/{chapterLevels.length}</b> 通关
+                  <span className={mastered ? 'chapter-mastered' : ''}>★ {stars}/{chapterLevels.length * 3} · {mastered ? '章节精通' : `精通目标 ${CHAPTER_MASTERY_STARS} 星`}</span>
                 </div>
-              </button>
-            );
-          })}
-        </div>
+              </header>
+              <div className="lv-grid">
+                {chapterLevels.map((l) => {
+                  const locked = l.id > profile.unlocked;
+                  const st = profile.stars[l.id] || 0;
+                  const u = UNI[l.theme];
+                  const mech = mechanics(l);
+                  return (
+                    <button
+                      key={l.id}
+                      className={'lv-card' + (locked ? ' locked' : '')}
+                      style={{ ['--accent' as string]: u.color, ['--glow' as string]: u.glow }}
+                      disabled={locked}
+                      onClick={() => onPlay(l.id)}
+                    >
+                      <span className="no">{l.id}</span>
+                      <h3>{locked ? '？？？' : l.zh}</h3>
+                      <div className="en">{locked ? 'Locked' : l.en}</div>
+                      <div className="tags">
+                        {!locked && <span className="tag">{l.cols}×{l.rows}</span>}
+                        {!locked && mech.map((m) => <span className="tag" key={m}>{m}</span>)}
+                        {!locked && guestCount(l) > 0 && <span className="tag guest">含跨宇宙客串 {guestCount(l)} 位</span>}
+                      </div>
+                      <div style={{ marginTop: 10, fontSize: '.85rem' }} className="stars">
+                        {locked ? (
+                          <span style={{ color: '#aaa', textShadow: 'none' }}>🔒 通关上一关解锁</span>
+                        ) : (
+                          [1, 2, 3].map((i) => <span key={i} className={i <= st ? '' : 'off'}>★</span>)
+                        )}
+                        {!locked && profile.best[l.id] ? <span style={{ color: '#cdb9a6', textShadow: 'none', marginLeft: 8, fontSize: '.72rem' }}>最高 {profile.best[l.id]}</span> : null}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
       </div>
     </div>
   );
@@ -305,7 +322,16 @@ export function LevelSelect({
 export function Gallery({ profile, onBack }: { profile: Save; onBack: () => void }) {
   const [tab, setTab] = useState<'all' | UniverseId>('all');
   const [detail, setDetail] = useState<string | null>(null);
-  const list = CHARACTERS.filter((c) => tab === 'all' || c.u === tab);
+  const [filter, setFilter] = useState<'all' | 'seen' | 'missing'>('all');
+  const [query, setQuery] = useState('');
+  const list = CHARACTERS.filter((c) => {
+    const matchesUniverse = tab === 'all' || c.u === tab;
+    const seen = (profile.seen[c.id] ?? 0) > 0;
+    const matchesStatus = filter === 'all' || (filter === 'seen' ? seen : !seen);
+    const needle = query.trim().toLocaleLowerCase();
+    const matchesQuery = !needle || `${c.zh} ${c.en} ${c.work}`.toLocaleLowerCase().includes(needle);
+    return matchesUniverse && matchesStatus && matchesQuery;
+  });
   const seenN = CHARACTERS.filter((c) => (profile.seen[c.id] ?? 0) > 0).length;
   const dc = detail ? CHAR_MAP[detail] : null;
   return (
@@ -342,7 +368,25 @@ export function Gallery({ profile, onBack }: { profile: Save; onBack: () => void
           );
         })}
       </div>
+      <div className="gallery-tools">
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="搜索角色、作品…"
+          aria-label="搜索角色与作品"
+        />
+        <div className="gallery-status" role="group" aria-label="收藏状态筛选">
+          {(['all', 'seen', 'missing'] as const).map((value) => (
+            <button key={value} className={'btn sm' + (filter === value ? ' on' : '')} onClick={() => setFilter(value)}>
+              {value === 'all' ? '全部' : value === 'seen' ? '已收录' : '未收录'}
+            </button>
+          ))}
+          <span>{list.length} 位</span>
+        </div>
+      </div>
       <div className="scroll">
+        {list.length === 0 ? <p className="gallery-empty">没有符合条件的档案。</p> : (
         <div className="gal-grid">
           {list.map((c) => {
             const got = (profile.seen[c.id] ?? 0) > 0;
@@ -365,6 +409,7 @@ export function Gallery({ profile, onBack }: { profile: Save; onBack: () => void
             );
           })}
         </div>
+        )}
       </div>
       {dc && (
         <div className="overlay" onClick={() => setDetail(null)}>

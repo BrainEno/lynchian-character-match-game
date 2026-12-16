@@ -29,6 +29,7 @@ import { writeRun, type Save } from './storage';
 import { applyResult } from './progress';
 import { addRecent } from './storage';
 import { ShareCard } from './ShareCard';
+import { dailyResultShareText } from './dailyShare';
 import { dateKey } from './daily';
 import { SettingsPanel } from './SettingsPanel';
 
@@ -931,6 +932,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             stars: result.stars,
             lines: [`剩余 ${Math.round(result.timeLeft)} 秒 · 最高连击 ×${Math.min(result.combo, COMBO_CAP)}`, `失误 ${result.mistakes} 次`],
             date: dailyKey ?? dateKey(),
+            shareText: isDaily ? dailyResultShareText({ date: dailyKey ?? dateKey(), mode: 'link', score: result.score }) : undefined,
           }}
           onClose={() => setSharing(false)}
         />

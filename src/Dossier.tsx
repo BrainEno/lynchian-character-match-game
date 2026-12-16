@@ -9,6 +9,7 @@ import { buildRound, shouldFinishRound, type ClueKind, type Round } from './doss
 import type { Save } from './storage';
 import { addRecent } from './storage';
 import { ShareCard } from './ShareCard';
+import { dailyResultShareText } from './dailyShare';
 
 /**
  * 一桩命案 · DOSSIER
@@ -422,6 +423,7 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
             score,
             lines: [`答对 ${correct} 题 · 最佳连击 ×${bestStreak}`, won ? '结案' : '悬案', `完成 ${Math.min(index, Number.isFinite(limit) ? limit : index)} 轮`],
             date: dailyKey ?? dateKey(),
+            shareText: isDaily ? dailyResultShareText({ date: dailyKey ?? dateKey(), mode: 'dossier', score }) : undefined,
           }}
           onClose={() => setSharing(false)}
         />

@@ -109,8 +109,7 @@ export default function App() {
     setScreen('game');
   };
 
-  const startDaily = () => {
-    const key = dateKey();
+  const startDaily = (key: string = dateKey()) => {
     const board = dailyBoard(key);
     setLevelId(board.level.id);
     setResume(null);
@@ -120,9 +119,9 @@ export default function App() {
     setScreen('game');
   };
 
-  const startQuiz = (daily: boolean) => {
+  const startQuiz = (daily: boolean, replayKey?: string) => {
     if (daily) {
-      const key = dateKey();
+      const key = replayKey ?? dateKey();
       const plan = dailyQuizPlan(key);
       setQuizDailyKey(key);
       setQuizDailySeed(plan.seed);
@@ -134,9 +133,9 @@ export default function App() {
     setScreen('quiz');
   };
 
-  const startDossier = (daily: boolean) => {
+  const startDossier = (daily: boolean, replayKey?: string) => {
     if (daily) {
-      const key = dateKey();
+      const key = replayKey ?? dateKey();
       setDossierDailyKey(key);
       setDossierDailySeed(dailyDossierSeed(key));
     } else {
@@ -147,9 +146,9 @@ export default function App() {
     setScreen('dossier');
   };
 
-  const startMemory = (daily: boolean) => {
+  const startMemory = (daily: boolean, replayKey?: string) => {
     if (daily) {
-      const key = dateKey();
+      const key = replayKey ?? dateKey();
       const plan = dailyMemoryPlan(key);
       setMemoryDailyKey(key);
       setMemoryDailySeed(plan.seed);
@@ -236,7 +235,18 @@ export default function App() {
         />
       )}
       {screen === 'case' && <CaseBoard profile={profile} onBack={() => setScreen('title')} />}
-      {screen === 'journal' && <Journal profile={profile} onBack={() => setScreen('title')} />}
+      {screen === 'journal' && (
+        <Journal
+          profile={profile}
+          onBack={() => setScreen('title')}
+          onReplayDaily={(kind, key) => {
+            if (kind === 'link') startDaily(key);
+            else if (kind === 'quiz') startQuiz(true, key);
+            else if (kind === 'memory') startMemory(true, key);
+            else startDossier(true, key);
+          }}
+        />
+      )}
       {firstRun && screen === 'title' && (
         <HowTo
           initial="link"
@@ -255,7 +265,7 @@ export default function App() {
           onProfile={onProfile}
           onExit={() => setScreen(isDaily ? 'title' : 'levels')}
           onNext={(id) => startLevel(id)}
-          onRetry={() => (isDaily ? startDaily() : startLevel(levelId))}
+          onRetry={() => (isDaily ? startDaily(dailyKey ?? undefined) : startLevel(levelId))}
           dailyKey={dailyKey ?? undefined}
           dailyGrid={dailyGrid}
         />

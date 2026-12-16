@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { CHARACTERS, UNI } from './data/characters';
 import { LEVELS } from './levels';
 import { calendarMonth, perfectDays, perfectStreak, type DailyKind, type DailyState } from './progress';
-import { dateKey, shiftMonth } from './daily';
+import { dateKey, isReplayableDailyKey, shiftMonth } from './daily';
 import { ShareCard } from './ShareCard';
 import type { Save } from './storage';
 
@@ -23,8 +23,18 @@ const KIND_META: Record<DailyKind, { zh: string; en: string; color: string }> = 
 };
 
 const WEEK = ['一', '二', '三', '四', '五', '六', '日'];
+const DAILY_REPLAY_LABEL: Record<DailyKind, string> = {
+  link: '连连看',
+  quiz: '每日指认',
+  memory: '红房间翻牌',
+  dossier: '每日案卷',
+};
 
-export function Journal({ profile, onBack }: { profile: Save; onBack: () => void }) {
+export function Journal({ profile, onBack, onReplayDaily }: {
+  profile: Save;
+  onBack: () => void;
+  onReplayDaily: (kind: DailyKind, key: string) => void;
+}) {
   const today = dateKey();
   const [month, setMonth] = useState(today.slice(0, 7));
   const [pick, setPick] = useState<string | null>(null);
@@ -117,6 +127,20 @@ export function Journal({ profile, onBack }: { profile: Save; onBack: () => void
                   {picked.done.map((k) => KIND_META[k].zh).join(' · ')}
                   {picked.perfect ? ' · 四重梦境 ✓' : ''}
                 </span>
+              )}
+              {isReplayableDailyKey(picked.date, today) && (
+                <div className="journal-replay">
+                  <span>按当日固定种子重玩：</span>
+                  {(['link', 'quiz', 'memory', 'dossier'] as DailyKind[]).map((kind) => (
+                    <button
+                      key={kind}
+                      className="btn sm"
+                      onClick={() => onReplayDaily(kind, picked.date!)}
+                    >
+                      {DAILY_REPLAY_LABEL[kind]}
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
           )}

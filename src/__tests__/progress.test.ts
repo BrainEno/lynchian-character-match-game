@@ -86,9 +86,12 @@ describe('每日挑战的连续天数', () => {
     expect(markDaily(once, '2026-12-09')).toBe(once);
   });
 
-  it('日期早于最近一次（时间回拨）时不改写历史', () => {
-    const d = markDaily({ streak: 0, longest: 0, last: null, cleared: [] }, '2026-12-10');
-    expect(markDaily(d, '2026-12-01')).toBe(d);
+  it('较早日期只补入历史，不回拨连续记录', () => {
+    const d = markDaily(markDaily({ streak: 0, longest: 0, last: null, cleared: [] }, '2026-12-09'), '2026-12-10');
+    const backfill = markDaily(d, '2026-12-01');
+    expect(backfill).toMatchObject({ streak: 2, longest: 2, last: '2026-12-10' });
+    expect(backfill.cleared).toContain('2026-12-01');
+    expect(markDaily(backfill, '2026-12-01')).toBe(backfill);
   });
 
   it('非法日期被忽略', () => {

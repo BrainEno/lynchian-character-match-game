@@ -1,7 +1,7 @@
 name: 桌面端构建
 
-# 推送 v* 标签（如 v1.0.0）时，在 Windows / macOS / Linux 上构建安装包，并创建草稿 Release。
-# 也可以在 Actions 页面手动运行（workflow_dispatch）。
+# 推送 v* 标签（如 v1.0.0）时，在 Windows / macOS（Intel + Apple Silicon）/ Linux 上构建并发布可下载安装包。
+# Actions 手动运行只创建草稿 Release，供维护者检查产物。
 on:
   push:
     tags:
@@ -15,8 +15,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [macos-latest, ubuntu-22.04, windows-latest]
+        include:
+          - platform: macos-latest
+            args: --target aarch64-apple-darwin
+            rustTargets: aarch64-apple-darwin,x86_64-apple-darwin
+            archName: Apple Silicon
+          - platform: macos-latest
+            args: --target x86_64-apple-darwin
+            rustTargets: aarch64-apple-darwin,x86_64-apple-darwin
+            archName: Intel
+          - platform: ubuntu-22.04
+            args: ""
+            rustTargets: ""
+            archName: Linux
+          - platform: windows-latest
+            args: ""
+            rustTargets: ""
+            archName: Windows
     runs-on: ${{ matrix.platform }}
+    name: Build · ${{ matrix.archName }}
     steps:
       - uses: actions/checkout@v4
 
@@ -32,6 +49,8 @@ jobs:
           cache: npm
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rustTargets }}
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -46,6 +65,11 @@ jobs:
           projectPath: .
           tagName: v__VERSION__
           releaseName: 红房间连连看 v__VERSION__
-          releaseBody: 桌面端安装包（完全离线运行）。
-          releaseDraft: true
+          releaseBody: |
+            桌面端安装包（完全离线运行）。
+
+            macOS 用户请按芯片选择 Apple Silicon（aarch64）或 Intel（x86_64）`.dmg`。本版本未签名，首次打开方法见 README。
+          releaseDraft: ${{ github.event_name == 'workflow_dispatch' }}
           prerelease: false
+          assetNamePattern: '[name]_[version]_[arch][ext]'
+          args: ${{ matrix.args }}

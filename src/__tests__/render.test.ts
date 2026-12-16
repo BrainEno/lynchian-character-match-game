@@ -45,7 +45,7 @@ describe('smoke render（服务端渲染，验证组件树不会抛错）', () =
     expect(levels).toContain('50'); // 第 50 关的卡片存在
     expect(levels).toContain('150'); // 星星总数 = 50 关 × 3
     expect(renderToString(h(Gallery, { profile: p, onBack: noop }))).toContain('收藏');
-    expect(renderToString(h(Journal, { profile: p, onBack: noop }))).toContain('梦境日志');
+    expect(renderToString(h(Journal, { profile: p, onBack: noop, onReplayDaily: noop }))).toContain('梦境日志');
     expect(renderToString(h(HowTo, { onClose: noop }))).toContain('玩法说明');
     expect(renderToString(h(SaveTools, { profile: p, onImport: noop }))).toContain('导出存档');
   });

@@ -22,6 +22,14 @@ export function isDateKey(s: unknown): s is string {
   return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
 }
 
+/**
+ * 梦境日志只允许重玩今天及过去的每日挑战。
+ * 日期格式和日历有效性都要验证，避免字符串比较让 2026-99-99 这类值通过。
+ */
+export function isReplayableDailyKey(key: unknown, today: string = dateKey()): key is string {
+  return isDateKey(key) && isDateKey(today) && key <= today;
+}
+
 /** 两个日期相差的天数（b - a）。按 UTC 计算，避免夏令时造成的偏差 */
 export function dayDiff(a: string, b: string): number {
   const toUtc = (k: string) => {
