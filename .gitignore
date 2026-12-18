@@ -12,3 +12,6 @@ release/
 # 开发环境安装记录（npm run setup:windows / setup:android 用，不纳入版本控制）
 .setup-windows.log
 image-search/
+# Drive 连接器导出的临时文件、可再生的对比图（npx vite-node scripts/make-audit-compare.ts）
+google_drive/
+docs/audit-images/

@@ -133,7 +133,7 @@ export const tp1: Record<string, Art> = {
         <circle key={r} cx="50" cy="52" r={r} fill="none" stroke="#fff" strokeOpacity=".16" />
       ))}
       <path d="M20 30 A36 36 0 0 1 50 16" stroke="#fff" strokeOpacity=".4" strokeWidth="3" fill="none" strokeLinecap="round" />
-      <Bust fill="#e88aa6" w={34} y={82} />
+      <Bust fill="#2e3a55" w={34} y={82} />
       <path d="M40 82 Q50 92 60 82" fill="none" stroke="#fff" strokeWidth="2" />
       {[0, 1, 2, 3, 4].map((i) => (
         <circle key={i} cx={42 + i * 4} cy={88 + Math.abs(2 - i) * 1.2} r="1.4" fill="#f7efe4" />
@@ -142,6 +142,9 @@ export const tp1: Record<string, Art> = {
       <path d="M33 46 Q33 24 50 24 Q67 24 67 46 Q67 66 50 70 Q33 66 33 46Z" fill="#f1dccb" {...S} />
       <path d="M28 66 Q22 22 50 18 Q80 22 72 66 Q70 46 66 40 Q58 30 48 30 Q40 32 34 42 Q30 52 28 66Z" fill="#150f13" {...S} />
       <path d="M36 26 Q50 18 62 26" stroke="#8f8aa0" strokeWidth="1.4" fill="none" />
+      {/* 标志性的蓝色发带 */}
+      <path d="M62 22 Q68 16 74 20 Q70 25 64 26 Q68 30 73 32 Q66 34 61 29Z" fill="#2a4a9c" {...S} />
+      <path d="M61 29 Q57 34 58 40 M64 26 Q62 32 64 37" stroke="#2a4a9c" strokeWidth="2.4" fill="none" strokeLinecap="round" />
       <path d="M38 41 Q42 37 47 40 M53 40 Q58 37 62 41" stroke={INK} strokeWidth="1.8" fill="none" />
       <Eyes y={46} dx={8} rx={3} ry={2.1} pr={1.4} />
       <path d="M42 59 Q46 56 50 58 Q54 56 58 59 Q50 65 42 59Z" fill="#c8102e" {...S} />
@@ -155,7 +158,9 @@ export const tp1: Record<string, Art> = {
     <g>
       <path d="M10 121 L16 88 Q24 80 36 78 L64 78 Q76 80 84 88 L90 121Z" fill="#0b0b0f" {...S} />
       <path d="M40 78 L50 108 L60 78Z" fill="#f2efe6" {...S} />
-      <path d="M43 86 L50 90 L57 86 L57 94 L50 90 L43 94Z" fill="#0b0b0f" stroke="#444" strokeWidth=".6" />
+      {/* 原剧标志性的红色领结 */}
+      <path d="M42 86 L50 90 L42 94 Z M58 86 L50 90 L58 94 Z" fill="#c8102e" stroke={INK} strokeWidth="1" strokeLinejoin="round" />
+      <circle cx="50" cy="90" r="2.4" fill="#8a0a20" stroke={INK} strokeWidth=".8" />
       <path d="M40 -6 Q36 40 42 66 Q50 82 58 66 Q64 40 60 -6Z" fill="#cdbba6" {...S} />
       <path d="M50 -6 H60 Q64 40 58 66 Q54 76 50 80Z" fill="#000" opacity=".25" />
       <path d="M36 28 Q32 30 33 40 Q36 42 39 38 M64 28 Q68 30 67 40 Q64 42 61 38" fill="#cdbba6" {...S} />
@@ -166,7 +171,8 @@ export const tp1: Record<string, Art> = {
       <circle cx="55" cy="25" r="1.1" fill={INK} />
       <path d="M50 28 L47 54 L53 54" fill="none" stroke="#7d6a58" strokeWidth="1.2" />
       <path d="M44 62 Q50 64 56 62" stroke="#4a2a24" strokeWidth="1.6" fill="none" />
-      <path d="M38 -2 Q30 4 32 12 M62 -2 Q70 4 68 12" stroke="#e8e4da" strokeWidth="2" fill="none" />
+      {/* 原剧版巨人是光头——去掉发缕，只留顶部高光 */}
+      <path d="M42 0 Q50 -4 58 0" stroke="#e8e4da" strokeOpacity=".35" strokeWidth="1.6" fill="none" />
       <circle cx="82" cy="102" r="20" fill="#ffd24a" opacity=".2" />
       <circle cx="82" cy="102" r="11" fill="#ffd24a" opacity=".5" />
       <circle cx="82" cy="102" r="6" fill="#fff3b0" stroke="#fff" />
@@ -187,9 +193,10 @@ export const tp1: Record<string, Art> = {
       <g transform="rotate(-24 22 90)">
         <rect x="14" y="40" width="14" height="52" rx="6" fill="#5a4a32" {...S} />
         <rect x="14" y="26" width="14" height="18" rx="5" fill="#c9a38a" {...S} />
-        <text x="21" y="39" textAnchor="middle" fontSize="7.5" fontWeight="700" fill="#9a1c1f" fontFamily="Georgia, serif">
-          MOM
-        </text>
+        {/* MOM 刺青：路径描边实现，任何渲染环境都不会缺字体 */}
+        <path d="M15.5 39.5 V33 L17.5 36.4 L19.5 33 V39.5" stroke="#9a1c1f" strokeWidth="1.3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <ellipse cx="22.3" cy="36.4" rx="1.9" ry="3.1" stroke="#9a1c1f" strokeWidth="1.3" fill="none" />
+        <path d="M25 39.5 V33 L27 36.4 L29 33 V39.5" stroke="#9a1c1f" strokeWidth="1.3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
       </g>
       <path d="M35 46 Q35 26 50 26 Q65 26 65 46 Q65 67 50 71 Q35 67 35 46Z" fill="#d1ad94" {...S} />
       {/* 向后梳的灰白发——原作的 Mike 不戴帽子 */}

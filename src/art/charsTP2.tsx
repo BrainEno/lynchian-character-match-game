@@ -34,8 +34,8 @@ export const tp2: Record<string, Art> = {
       <Bust fill="#6a2a46" w={34} y={80} />
       <Neck fill="#ead5c4" y={62} />
       <path d="M34 46 Q34 24 50 24 Q66 24 66 46 Q66 66 50 70 Q34 66 34 46Z" fill="#f4e3d3" {...S} />
-      <path d="M26 74 Q18 22 50 18 Q82 22 74 74 L66 72 Q70 40 62 32 Q52 38 40 32 Q30 40 34 72Z" fill="#efe6c9" {...S} />
-      <path d="M32 30 Q50 40 68 30" stroke="#c7bc98" strokeWidth="1.6" fill="none" />
+      <path d="M26 74 Q18 22 50 18 Q82 22 74 74 L66 72 Q70 40 62 32 Q52 38 40 32 Q30 40 34 72Z" fill="#d9b877" {...S} />
+      <path d="M32 30 Q50 40 68 30" stroke="#b89a58" strokeWidth="1.6" fill="none" />
       <path d="M34 42 H66 L64 50 Q58 52 54 50 L50 46 L46 50 Q42 52 36 50Z" fill="#1b1030" {...S} />
       <path d="M38 44 l6 0 M56 44 l6 0" stroke="#9a7ae0" strokeOpacity=".8" strokeWidth="1.2" />
       <path d="M42 60 Q50 57 58 60 Q50 64 42 60Z" fill="#a8132a" {...S} />
@@ -90,13 +90,14 @@ export const tp2: Record<string, Art> = {
     </g>
   ),
 
-  // 莎拉·帕尔默：剥开的脸，黑暗从下颌涌出
+  // 莎拉·帕尔默：剥开的脸，黑暗从下颌涌出（不戴墨镜，红棕卷发）
   sarah: () => (
     <g>
-      <Bust fill="#c88aa0" w={38} y={80} />
-      <path d="M34 82 Q50 96 66 82" fill="#e9b5c6" {...S} />
+      <Bust fill="#5a4a52" w={38} y={80} />
+      <path d="M34 82 Q50 96 66 82" fill="#7a6a70" {...S} />
       <Neck fill="#d8bba8" y={62} />
-      <path d="M28 60 Q18 20 50 16 Q82 20 72 60 Q72 40 64 34 Q50 28 36 34 Q28 42 28 60Z" fill="#2a1c1a" {...S} />
+      <path d="M28 60 Q18 20 50 16 Q82 20 72 60 Q72 40 64 34 Q50 28 36 34 Q28 42 28 60Z" fill="#6a3524" {...S} />
+      <path d="M30 44 Q26 26 40 20 M70 44 Q74 26 60 20 M50 18 Q44 24 46 30 M50 18 Q56 24 54 30" stroke="#8a4a30" strokeWidth="1.4" fill="none" />
       <path d="M34 46 Q34 26 50 26 Q66 26 66 46 Q64 62 58 68 L42 68 Q36 62 34 46Z" fill="#dec3ae" {...S} />
       <path d="M38 60 L62 60 Q64 64 62 74 Q50 98 38 74 Q36 64 38 60Z" fill="#050407" {...S} />
       {[[44, 70], [50, 78], [56, 70], [48, 66], [54, 84], [58, 76]].map(([x, y], i) => (
@@ -104,10 +105,8 @@ export const tp2: Record<string, Art> = {
       ))}
       <path d="M38 60 L34 66 L38 70 M62 60 L66 66 L62 70" fill="#dec3ae" stroke={INK} strokeWidth="1" />
       <path d="M38 61 L42 66 L46 61 L50 66 L54 61 L58 66 L62 61" fill="none" stroke="#7a1c28" strokeWidth="1.4" />
-      <rect x="35" y="39" width="13" height="9" rx="4" fill="#111" stroke="#666" strokeWidth="1.4" />
-      <rect x="52" y="39" width="13" height="9" rx="4" fill="#111" stroke="#666" strokeWidth="1.4" />
-      <path d="M48 43 H52" stroke="#666" strokeWidth="1.6" />
-      <path d="M38 41 l6 0" stroke="#fff" strokeOpacity=".5" />
+      <Eyes y={44} dx={7.5} rx={3} ry={2.2} pr={1.3} />
+      <path d="M38 38 Q42 35 46 38 M54 38 Q58 35 62 38" stroke="#6a4030" strokeWidth="1.4" fill="none" />
       <path d="M72 84 L88 74" stroke="#f0ead8" strokeWidth="3" strokeLinecap="round" />
       <circle cx="89" cy="73" r="1.8" fill="#ff7a2a" />
       <path d="M90 68 q5 -6 0 -12 q-4 -5 1 -10" stroke="#ddd" strokeOpacity=".5" fill="none" strokeWidth="2" />

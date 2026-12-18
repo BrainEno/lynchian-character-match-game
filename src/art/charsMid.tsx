@@ -352,11 +352,14 @@ export const mid: Record<string, Art> = {
   // 本：粉底、卷发与当话筒用的工作灯
   ben: () => (
     <g>
-      <Bust fill="#2a1a3a" w={36} y={78} />
+      <Bust fill="#7a5a24" w={36} y={78} />
+      {[38, 46, 54, 62].map((x, i) => (
+        <circle key={x} cx={x} cy={86 + (i % 2) * 8} r="2.2" fill="#5a4014" opacity=".7" />
+      ))}
       <path d="M36 78 L50 108 L64 78 Q58 90 50 90 Q42 90 36 78Z" fill="#f0e8f0" {...S} />
       <path d="M40 82 q-4 6 0 12 q4 -4 2 -10 M60 82 q4 6 0 12 q-4 -4 -2 -10" fill="#f0e8f0" stroke={INK} strokeWidth="1" />
-      <Neck fill="#f0dcd0" y={62} />
-      <path d="M34 46 Q34 28 50 28 Q66 28 66 46 Q66 66 50 70 Q34 66 34 46Z" fill="#f6e2d6" {...S} />
+      <Neck fill="#efe8dc" y={62} />
+      <path d="M34 46 Q34 28 50 28 Q66 28 66 46 Q66 66 50 70 Q34 66 34 46Z" fill="#f4f1e8" {...S} />
       <path d="M32 40 Q26 22 40 16 Q50 8 62 16 Q76 22 68 40 Q66 28 50 26 Q34 28 32 40Z" fill="#6a2a22" {...S} />
       {[0, 1, 2, 3, 4].map((i) => (
         <circle key={i} cx={34 + i * 8} cy={20 + (i % 2) * 3} r="4" fill="#6a2a22" stroke={INK} strokeWidth="1" />
@@ -366,8 +369,7 @@ export const mid: Record<string, Art> = {
       <circle cx="42" cy="46" r="1.8" fill="#3a5a8a" />
       <circle cx="58" cy="46" r="1.8" fill="#3a5a8a" />
       <path d="M36 44 Q40 38 46 42 M64 44 Q60 38 54 42" stroke="#6a3a9a" strokeWidth="2" fill="none" opacity=".6" />
-      <circle cx="38" cy="55" r="5" fill="#ff7a8a" opacity=".55" />
-      <circle cx="62" cy="55" r="5" fill="#ff7a8a" opacity=".55" />
+      <path d="M36 52 Q40 56 44 54 M64 52 Q60 56 56 54" stroke="#d8d2c4" strokeWidth="2" fill="none" opacity=".8" />
       <path d="M43 62 Q50 58 57 62 Q50 66 43 62Z" fill="#b01a3a" {...S} />
       <g transform="translate(58 76) rotate(-24)">
         <rect width="8" height="10" fill="#4a4a4a" {...S} />
@@ -530,7 +532,12 @@ export const mid: Record<string, Art> = {
       <g transform="translate(70 98)">
         <circle r="13" fill="#a8d8ff" fillOpacity=".5" stroke="#e8f6ff" strokeWidth="1.6" />
         <path d="M-6 -4 Q0 -10 6 -4" stroke="#fff" strokeWidth="1.6" fill="none" />
-        <circle cx="0" cy="2" r="5" fill="#ffb8e0" opacity=".7" />
+        {/* 水晶球里显影的是 Sailor（原作名场面） */}
+        <circle cx="0" cy="1" r="5.4" fill="#d8b090" stroke="#5a3a2a" strokeWidth=".8" />
+        <path d="M-5.4 -1 Q-5 -6 0 -6 Q5 -6 5.4 -1 Q3 -4 0 -3.6 Q-3 -4 -5.4 -1Z" fill="#2a2018" />
+        <circle cx="-2" cy="1" r=".9" fill="#2a2018" />
+        <circle cx="2" cy="1" r=".9" fill="#2a2018" />
+        <path d="M-1.6 4 Q0 5 1.6 4" stroke="#7a4a3a" strokeWidth=".8" fill="none" />
         <path d="M-8 12 H8 L6 18 H-6Z" fill="#6a4a14" stroke={INK} />
       </g>
     </g>

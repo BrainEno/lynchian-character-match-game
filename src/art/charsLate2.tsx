@@ -61,16 +61,20 @@ export const late2: Record<string, Art> = {
   feyd: () => (
     <g>
       <Bust fill="#8a1e1e" w={38} y={80} />
-      <path d="M34 82 H66 V121 H34Z" fill="#6a6a70" {...S} />
-      <path d="M40 82 L50 96 L60 82M36 96 H64 M38 108 H62" stroke="#c0c0c8" strokeWidth="1.6" fill="none" />
-      <circle cx="50" cy="104" r="3" fill="#d4a63a" {...S} />
-      <path d="M26 86 Q18 96 24 110 M74 86 Q82 96 76 110" stroke="#3a3a40" strokeWidth="5" fill="none" strokeLinecap="round" />
+      {/* 角斗场：裸露涂油的上身 */}
+      <path d="M34 82 H66 V121 H34Z" fill="#c9a086" {...S} />
+      <path d="M40 84 Q50 90 60 84 M50 88 V103 M42 96 H58 M44 101 H56" stroke="#a87a5e" strokeWidth="1.3" fill="none" />
+      <path d="M38 85 Q42 89 45 85" stroke="#f2e4d6" strokeWidth="1.6" fill="none" opacity=".75" />
+      {/* 翼形黑色护裆 */}
+      <path d="M50 105 Q40 107 33 116 Q44 113 50 111 Q56 113 67 116 Q60 107 50 105Z" fill="#141416" {...S} />
+      <path d="M50 111 V121" stroke="#141416" strokeWidth="5" />
+      <path d="M26 86 Q18 96 24 110 M74 86 Q82 96 76 110" stroke="#c29a80" strokeWidth="5" fill="none" strokeLinecap="round" />
       <Neck fill="#c0b0a8" y={62} />
       <path d="M34 46 Q34 26 50 26 Q66 26 66 46 Q66 68 50 72 Q34 68 34 46Z" fill="#d8c4b6" {...S} />
       <path d="M50 26 Q66 26 66 46 Q66 68 50 72Z" fill="#a01010" opacity=".3" />
-      <path d="M32 44 Q26 14 50 8 Q74 14 68 44 Q64 26 52 26 Q38 26 32 44Z" fill="#e8d890" {...S} />
-      <path d="M34 20 L28 10 M42 14 L40 2 M54 12 L58 0 M64 18 L72 8" stroke="#e8d890" strokeWidth="3" strokeLinecap="round" />
-      <path d="M36 40 L47 43 M64 40 L53 43" stroke="#7a6a2a" strokeWidth="2" />
+      <path d="M32 44 Q26 14 50 8 Q74 14 68 44 Q64 26 52 26 Q38 26 32 44Z" fill="#ff7d1a" {...S} />
+      <path d="M34 20 L28 10 M42 14 L40 2 M54 12 L58 0 M64 18 L72 8" stroke="#ff7d1a" strokeWidth="3" strokeLinecap="round" />
+      <path d="M36 40 L47 43 M64 40 L53 43" stroke="#b85a10" strokeWidth="2" />
       <Eyes y={46} dx={8} rx={3} ry={1.8} pr={1.3} fill="#f6f2e6" />
       <path d="M40 60 Q50 64 60 58" stroke="#6a2a30" strokeWidth="2" fill="none" />
       <path d="M62 52 L64 60 M60 54 L62 62" stroke="#4a2a2a" strokeWidth="1.4" />
@@ -255,9 +259,12 @@ export const late2: Record<string, Art> = {
       <path d="M38 41 Q42 38 47 41 M53 41 Q58 38 62 41" stroke={INK} strokeWidth="1.6" fill="none" />
       <path d="M42 59 Q46 56 50 58 Q54 56 58 59 Q50 66 42 59Z" fill="#a8102a" {...S} />
       <path d="M40 50 q-2 8 1 14" stroke="#111" strokeWidth="2" fill="none" opacity=".6" />
-      <g transform="translate(70 90) rotate(-30)">
-        <rect width="4" height="24" fill="#aab0b8" {...S} />
-        <rect x="-3" y="22" width="10" height="9" rx="2" fill="#d8a82a" {...S} />
+      {/* 螺丝刀：贯穿内陆帝国两个世界的凶器（原作里 Laura Dern 手持的标志性道具） */}
+      <g transform="translate(70 86) rotate(-30)">
+        <path d="M1 0 H4 L4.7 5 H0.3Z" fill="#c8ccd2" {...S} />
+        <rect x="1.4" y="5" width="2.2" height="13" fill="#aab0b8" stroke={INK} strokeWidth=".8" />
+        <path d="M0 18 H6 L7 25 Q6 30.5 3 30.5 Q0 30.5 -1 25 Z" fill="#c8342a" {...S} />
+        <path d="M1.6 20.5 V28 M4.4 20.5 V28" stroke="#8a1a14" strokeWidth=".8" />
       </g>
     </g>
   ),

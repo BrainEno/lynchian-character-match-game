@@ -51,14 +51,19 @@ describe('smoke render（服务端渲染，验证组件树不会抛错）', () =
     expect(renderToString(h(SaveTools, { profile: p, onImport: noop }))).toContain('导出存档');
   });
 
-  it('角色考据审阅页：新旧对照与严重不符清单都能渲染', () => {
+  it('角色考据审阅页：四组编号的新旧对照全部渲染', () => {
     const html = renderToString(h(AuditGallery, { onBack: noop }));
     expect(html).toContain('角色形象考据');
     expect(html).toContain('修改前');
     expect(html).toContain('修改后（待审）');
-    for (const name of ['独臂人', '伐木工', '实验体']) expect(html).toContain(name);
-    expect(html).toContain('第二批候选');
-    expect(html).toContain('严重不符');
+    for (const name of ['独臂人', '伐木工', '实验体', '莎拉·帕尔默', '奥黛丽·霍恩', '菲得·劳萨', '戴安', '巨人', '妮基', '约翰·梅里克', '邪恶女巫', '本']) {
+      expect(html).toContain(name);
+    }
+    for (const no of ['A1', 'A2', 'A3', 'B1', 'B2', 'B3', 'B4', 'B5', 'C1', 'C2', 'C3', 'D1']) expect(html).toContain(no);
+    expect(html).toContain('A 组 · 严重不符');
+    expect(html).toContain('B 组 · 中度不符');
+    expect(html).toContain('C 组 · 轻度不符');
+    expect(html).toContain('D 组 · 能继续改进');
   });
 
   it('关卡选择在解锁全部关卡后列出 60 关，新形状标签齐全', () => {

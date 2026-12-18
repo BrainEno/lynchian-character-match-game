@@ -299,13 +299,18 @@ export const late1: Record<string, Art> = {
     <g>
       <path d="M12 121 Q12 78 34 70 H66 Q88 78 88 121Z" fill="#6a5a46" {...S} />
       <path d="M26 100 H74 M24 110 H76" stroke="#3a2a1a" strokeOpacity=".5" />
-      <path d="M30 72 Q10 52 22 28 Q30 8 52 8 Q78 10 80 34 Q82 52 70 72Z" fill="#8a7a62" {...S} />
-      <path d="M52 8 Q40 40 46 72 M66 14 Q58 40 64 72" stroke="#4a3a26" fill="none" strokeWidth="1.4" />
+      <path d="M30 72 Q10 52 22 28 Q30 8 52 8 Q82 8 86 36 Q88 56 70 72Z" fill="#8a7a62" {...S} />
+      <path d="M52 8 Q40 40 46 72 M66 14 Q60 40 66 72" stroke="#4a3a26" fill="none" strokeWidth="1.4" />
       <path d="M24 30 Q20 44 28 56" stroke="#4a3a26" fill="none" />
-      <path d="M62 14 Q86 14 82 40 Q80 54 68 60" fill="#a89a80" opacity=".6" />
-      <ellipse cx="54" cy="40" rx="5.2" ry="4" fill="#050505" stroke={INK} strokeWidth="1.6" />
-      <circle cx="55" cy="41" r="2" fill="#d8e4f0" />
-      <circle cx="55.6" cy="40.4" r=".8" fill="#fff" />
+      {/* 颅形右上隆起（象人的真实畸形）+ 温和的面容：右眼略大略低 */}
+      <path d="M64 14 Q84 14 84 38 Q82 54 70 60" fill="#a89a80" opacity=".6" />
+      <path d="M45 36 Q45 26 54 25 Q64 26 64 38 Q64 52 55 56 Q46 52 45 36Z" fill="#d8b89e" {...S} />
+      <path d="M47 33 Q51 30 55 33 M57 36 Q61 33 64 36" stroke="#6a4a3a" strokeWidth="1.2" fill="none" />
+      <ellipse cx="51" cy="38" rx="2.3" ry="1.9" fill="#f4efe6" stroke={INK} strokeWidth=".8" />
+      <circle cx="51" cy="38.4" r="1" fill="#1a1a1a" />
+      <ellipse cx="60.5" cy="42" rx="2.8" ry="2.3" fill="#f4efe6" stroke={INK} strokeWidth=".8" />
+      <circle cx="60.5" cy="42.4" r="1.2" fill="#1a1a1a" />
+      <path d="M52 50 Q56 52 61 49" stroke="#8a5a4a" strokeWidth="1.2" fill="none" />
       <path d="M32 72 L68 72" stroke="#3a2a1a" strokeWidth="2.6" />
       <path d="M12 121 V104 L18 96 V88 L22 80 L26 88 V96 L32 104 V121Z" fill="#e8e0cc" {...S} />
       <path d="M50 121 V100 L56 92 V82 L60 72 L64 82 V92 L70 100 V121Z" fill="#d8cfb8" {...S} />
