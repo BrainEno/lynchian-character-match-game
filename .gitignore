@@ -11,3 +11,4 @@ release/
 
 # 开发环境安装记录（npm run setup:windows / setup:android 用，不纳入版本控制）
 .setup-windows.log
+image-search/

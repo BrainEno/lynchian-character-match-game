@@ -140,10 +140,13 @@ describe('跨宇宙客串', () => {
 });
 
 describe('新增关卡', () => {
-  it('第 25–50 关已追加，且 ID 连续', () => {
-    expect(LEVELS.length).toBe(50);
+  it('第 25–60 关已追加，且 ID 连续', () => {
+    expect(LEVELS.length).toBe(60);
     LEVELS.forEach((l, i) => expect(l.id).toBe(i + 1));
-    for (const id of [25, 26, 27, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50]) {
+    for (const id of [
+      25, 26, 27, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
+      51, 52, 53, 54, 55, 56, 57, 58, 59, 60,
+    ]) {
       const l = LEVELS[id - 1];
       const r = solveBoard(buildGrid(l), l.gravity, 6000);
       expect(r).not.toBe('dead');

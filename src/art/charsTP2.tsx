@@ -54,24 +54,29 @@ export const tp2: Record<string, Art> = {
     </g>
   ),
 
-  // 伐木工：烟灰色的脸 + 收音机的噪音
+  // 伐木工：整张脸涂满煤灰 + 收音机的噪音（原作不戴帽）
   woodsman: () => (
     <g>
       <path d="M8 121 Q10 82 34 76 L66 76 Q90 82 92 121Z" fill="#090909" {...S} />
       <path d="M50 76 V121" stroke="#333" />
-      <path d="M36 78 L50 94 L64 78" fill="#d2cfc6" {...S} />
-      <path d="M33 46 Q33 28 50 28 Q67 28 67 46 Q67 68 50 72 Q33 68 33 46Z" fill="#1a1a1a" {...S} />
-      {[0, 1, 2, 3, 4, 5, 6].map((i) => (
-        <path key={i} d={`M${34 + i * 5} ${56 + (i % 2) * 4} q2 8 -1 14`} stroke="#4a4a4a" strokeWidth="1" fill="none" />
+      <path d="M36 78 L50 94 L64 78" fill="#b0a894" {...S} />
+      {/* 无帽：沾满煤灰、乱蓬蓬的头发 */}
+      <path d="M31 48 Q27 34 33 26 Q31 17 39 15 Q43 8 51 11 Q59 8 63 15 Q72 18 68 27 Q74 36 69 48 Q65 37 59 34 Q54 31 50 32 Q45 31 40 34 Q34 38 31 48Z" fill="#161616" stroke="#2e2e2e" strokeWidth="1.2" strokeLinejoin="round" />
+      {/* 煤灰脸：近乎全黑，灰斑驳杂 */}
+      <path d="M33 50 Q33 32 50 31 Q67 32 67 50 Q67 69 50 73 Q33 69 33 50Z" fill="#101010" stroke="#2c2c2c" strokeWidth="1.2" strokeLinejoin="round" />
+      {[0, 1, 2, 3, 4].map((i) => (
+        <ellipse key={i} cx={38 + ((i * 13) % 26)} cy={40 + ((i * 11) % 24)} rx={3 + (i % 3)} ry={2.2} fill="#3a3a3a" opacity=".65" />
       ))}
-      <path d="M24 34 Q50 26 76 34 L76 38 Q50 32 24 38Z" fill="#050505" {...S} />
-      <path d="M32 36 Q32 12 50 10 Q68 12 68 36Z" fill="#050505" {...S} />
-      <path d="M32 31 H68" stroke="#555" strokeWidth="1.4" />
-      <ellipse cx="42" cy="46" rx="3.2" ry="3.8" fill="#e8e6dc" />
-      <ellipse cx="58" cy="46" rx="3.2" ry="3.8" fill="#e8e6dc" />
-      <circle cx="42" cy="47" r="1" fill="#000" />
-      <circle cx="58" cy="47" r="1" fill="#000" />
-      <ellipse cx="50" cy="62" rx="4" ry="5" fill="#000" stroke="#666" strokeWidth=".8" />
+      {/* 黑脸上唯一清晰的眼睛 */}
+      <ellipse cx="43" cy="48" rx="3" ry="3.4" fill="#d8d4c8" />
+      <ellipse cx="57" cy="48" rx="3" ry="3.4" fill="#d8d4c8" />
+      <circle cx="43" cy="49" r="1.2" fill="#141414" />
+      <circle cx="57" cy="49" r="1.2" fill="#141414" />
+      {/* 念诗的嘴 + 纠结的乱胡 */}
+      <ellipse cx="50" cy="64" rx="4.6" ry="4.2" fill="#000" stroke="#3f3f3f" strokeWidth=".8" />
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        <path key={i} d={`M${40 + i * 4} ${68 + (i % 2) * 2} q${i % 2 ? 3 : -3} 6 ${i % 2 ? -2 : 2} 11`} stroke="#2b2b2b" strokeWidth="1.4" fill="none" strokeLinecap="round" />
+      ))}
       <g transform="translate(66 88) rotate(-8)">
         <rect width="26" height="18" rx="2" fill="#6a5a48" {...S} />
         <circle cx="8" cy="9" r="5" fill="#222" stroke="#aaa" />
@@ -130,22 +135,37 @@ export const tp2: Record<string, Art> = {
     </g>
   ),
 
-  // 实验体：长着嘴巴的枯树
+  // 实验体：核爆虚空中诞生的苍白人形，巨口吐出裹着鲍勃的卵
   experiment: () => (
     <g>
-      <path d="M0 108 Q50 98 100 108 V121 H0Z" fill="#0d0a14" />
-      <path d="M38 121 Q40 92 36 74 Q30 54 40 40 Q36 24 44 8 L56 8 Q64 26 60 40 Q70 56 62 74 Q60 92 64 121Z" fill="#3b2a3d" {...S} />
-      <path d="M44 20 Q42 60 46 110 M52 14 Q54 60 54 112 M58 30 Q62 70 60 112" stroke="#1a111c" strokeWidth="1.4" fill="none" />
-      <path d="M38 52 Q18 44 14 24 M40 60 Q20 66 10 80 M62 50 Q80 40 88 20 M62 66 Q84 70 92 88 M56 10 Q66 0 78 4 M44 12 Q34 2 22 6" stroke="#3b2a3d" strokeWidth="5" fill="none" strokeLinecap="round" />
-      <path d="M38 52 Q18 44 14 24 M62 50 Q80 40 88 20" stroke="#6a4a6e" strokeWidth="1.2" fill="none" />
-      <ellipse cx="50" cy="56" rx="9" ry="13" fill="#05020a" {...S} />
-      <path d="M43 50 l3 4 l3 -4 l3 4 l3 -4 M43 66 l3 -4 l3 4 l3 -4 l3 4" fill="none" stroke="#e8d8f0" strokeWidth="1.2" />
-      <path d="M50 66 Q50 80 46 90 Q44 98 50 100" stroke="#d8b0ff" strokeWidth="3" fill="none" strokeLinecap="round" opacity=".8" />
-      <ellipse cx="44" cy="38" rx="3" ry="2" fill="#ffb02a" stroke={INK} strokeWidth=".8" />
-      <ellipse cx="56" cy="38" rx="3" ry="2" fill="#ffb02a" stroke={INK} strokeWidth=".8" />
-      {[[16, 24], [88, 20], [10, 80], [92, 88]].map(([x, y], i) => (
-        <circle key={i} cx={x} cy={y} r="3.4" fill="#ff8a2a" opacity=".85" />
+      {/* 虚空 */}
+      <rect width="100" height="120" fill="#06040b" />
+      {[[10, 16], [88, 24], [14, 100], [90, 104], [50, 6], [80, 58], [16, 58]].map(([x, y], i) => (
+        <circle key={i} cx={x} cy={y} r="1" fill="#cfd4e8" opacity=".5" />
       ))}
+      {/* 苍白人形：无颈，头身一体 */}
+      <path d="M31 121 Q28 94 34 78 Q29 60 36 45 Q40 30 50 28 Q60 30 64 45 Q71 60 66 78 Q72 94 69 121Z" fill="#d9d4cc" {...S} />
+      {/* 头侧两只小角 */}
+      <path d="M41 31 Q38 21 42 15 Q44 24 46 29 M59 31 Q62 21 58 15 Q56 24 54 29" fill="#c6bfb4" {...S} />
+      {/* 小眼 */}
+      <ellipse cx="44" cy="42" rx="2.3" ry="2.7" fill="#17121c" />
+      <ellipse cx="56" cy="42" rx="2.3" ry="2.7" fill="#17121c" />
+      {/* 占满半张脸的巨口 */}
+      <path d="M50 49 Q63 53 62 67 Q61 79 50 83 Q39 79 38 67 Q37 53 50 49Z" fill="#0a0610" {...S} />
+      <path d="M41 55 l3 4 l3 -4 l3 4 l3 -4 l3 4 l3 -4 M42 77 l3 -4 l3 4 l3 -4 l3 4 l3 -4 l3 4" fill="none" stroke="#efe9dc" strokeWidth="1.4" strokeLinejoin="round" />
+      {/* 细臂 + 反向拇指的手 */}
+      <path d="M34 74 Q24 84 23 99 Q24 105 28 105 Q31 99 31 93 Q32 85 37 79" fill="#d9d4cc" {...S} />
+      <path d="M66 74 Q76 84 77 99 Q76 105 72 105 Q69 99 69 93 Q68 85 63 79" fill="#d9d4cc" {...S} />
+      <path d="M25 97 l-5 -3 M75 97 l5 -3" stroke="#8f8880" strokeWidth="2.6" strokeLinecap="round" />
+      {/* 吐出的卵：小卵 + 一颗裹着鲍勃的卵 */}
+      <ellipse cx="63" cy="90" rx="4.2" ry="5" fill="#eae4d6" {...S} />
+      <ellipse cx="80" cy="103" rx="7.4" ry="8.2" fill="#e8e2d4" {...S} />
+      <circle cx="80" cy="102" r="4.8" fill="#9a958c" />
+      <path d="M75 100 Q76 95 80 94 Q84 95 85 100 Q87 97 88 100 Q89 104 85 106 Q80 109 75 106 Q71 104 72 100 Q73 97 75 100Z" fill="#b9b4ab" />
+      <circle cx="78" cy="102" r=".9" fill="#111" />
+      <circle cx="83" cy="102" r=".9" fill="#111" />
+      <path d="M78 105 q2.2 1.6 4.4 0" stroke="#111" strokeWidth=".9" fill="none" />
+      <ellipse cx="57" cy="66" rx="3" ry="3.4" fill="#eae4d6" {...S} />
     </g>
   ),
 

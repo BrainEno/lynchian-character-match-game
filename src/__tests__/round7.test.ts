@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CHARACTERS, CHAR_MAP } from '../data/characters';
-import { LEVELS, type Level } from '../levels';
-import { buildGrid, countTiles, layout, type Grid, type Run } from '../game';
+import { CHAPTERS, LEVELS, type Level } from '../levels';
+import { buildGrid, buildGridWithOrder, countTiles, layout, type Grid, type Run } from '../game';
+import { mechanics } from '../Game.tsx';
 import { seededRand } from '../rng';
 import { dailyPlan } from '../daily';
 import { buildRound, makeClue, shouldFinishRound, workTitles } from '../dossier/logic';
@@ -284,7 +285,10 @@ describe('新棋盘形状与关卡（第 41–50 关）', () => {
       const set = new Set(tiles.map(([r, c]) => `${r},${c}`));
       const miss: string[] = [];
       for (const [r, c] of tiles) {
-        const mirror = `${r},${l.cols - 1 - c}`;
+        const mc = l.cols - 1 - c;
+        // 立柱是固定点阵（c%4===1），本身不左右对称；镜像位是立柱时不参与形状对称检查
+        if (l.walls && r % 3 === 1 && mc % 4 === 1 && r > 0 && r < l.rows - 1 && mc > 0 && mc < l.cols - 1) continue;
+        const mirror = `${r},${mc}`;
         if (!set.has(mirror)) miss.push(`${r},${c}`);
       }
       expect(miss, `第 ${l.id} 关 ${l.shape} 不对称：${miss.slice(0, 4).join(' ')}`).toEqual([]);
@@ -300,6 +304,50 @@ describe('新棋盘形状与关卡（第 41–50 关）', () => {
     }
   });
 });
+
+describe('第六幕：二十五年后（第 51–60 关）', () => {
+  it('新关卡全部启用红房间低语，幕帘棋盘牌数为偶数且规模合理', () => {
+    const curtains = LEVELS.filter((l) => l.shape === 'curtain');
+    expect(curtains.length).toBeGreaterThanOrEqual(3);
+    for (const l of LEVELS.filter((x) => x.id >= 51)) {
+      const ly = layout(l);
+      expect(l.whisper, `第 ${l.id} 关应启用低语`).toBeGreaterThan(0);
+      expect(ly.tiles.length % 2, `第 ${l.id} 关牌数为奇数`).toBe(0);
+      expect(ly.tiles.length, `第 ${l.id} 关牌数`).toBeGreaterThan(40);
+      expect(ly.tiles.length / 2, `第 ${l.id} 关对数`).toBeGreaterThanOrEqual(l.types);
+    }
+  });
+
+  it('第六章覆盖 51–60 关，低语与幕帘的机制标签齐全', () => {
+    const ch6 = CHAPTERS.find((c) => c.id === 6);
+    expect(ch6).toBeTruthy();
+    expect(ch6!.firstLevel).toBe(51);
+    expect(ch6!.lastLevel).toBe(60);
+    expect(LEVELS.filter((l) => l.id >= 51 && l.id <= 60)).toHaveLength(10);
+    expect(mechanics(LEVELS[50])).toContain('红房间低语');
+    expect(mechanics(LEVELS[50])).toContain('幕帘');
+    // 旧关卡没有被误加上低语
+    expect(mechanics(LEVELS[49])).not.toContain('红房间低语');
+    expect(mechanics(LEVELS[0])).not.toContain('红房间低语');
+  });
+
+  it('第六幕关卡的牌池包含主题宇宙，且逐关可解', () => {
+    for (const l of LEVELS.filter((x) => x.id >= 51)) {
+      expect(l.pool === 'all' || (l.pool as string[]).includes(l.theme), `第 ${l.id} 关主题不在池内`).toBe(true);
+      const r = buildGridWithOrderSafe(l);
+      expect(r, `第 ${l.id} 关应能构造出可回放的解`).not.toBeNull();
+    }
+  });
+});
+
+function buildGridWithOrderSafe(l: Level) {
+  try {
+    const { order } = buildGridWithOrder(l);
+    return order;
+  } catch {
+    return null;
+  }
+}
 
 describe('四重梦境的最长连续天数', () => {
   it('跨中断会重新计数，取历史最长', () => {

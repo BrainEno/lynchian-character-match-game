@@ -187,11 +187,14 @@ export const tp1: Record<string, Art> = {
       <g transform="rotate(-24 22 90)">
         <rect x="14" y="40" width="14" height="52" rx="6" fill="#5a4a32" {...S} />
         <rect x="14" y="26" width="14" height="18" rx="5" fill="#c9a38a" {...S} />
-        <path d="M17 31 h8 M17 35 l4 -3 l4 3 M21 29 v12" stroke="#a31d1d" strokeWidth="1.2" fill="none" />
+        <text x="21" y="39" textAnchor="middle" fontSize="7.5" fontWeight="700" fill="#9a1c1f" fontFamily="Georgia, serif">
+          MOM
+        </text>
       </g>
       <path d="M35 46 Q35 26 50 26 Q65 26 65 46 Q65 67 50 71 Q35 67 35 46Z" fill="#d1ad94" {...S} />
-      <path d="M32 40 Q32 18 52 18 Q70 20 68 40 L66 34 Q50 28 34 34Z" fill="#383838" {...S} />
-      <path d="M32 36 H72 Q76 38 72 40 H34Z" fill="#2a2a2a" {...S} />
+      {/* 向后梳的灰白发——原作的 Mike 不戴帽子 */}
+      <path d="M33 46 Q31 22 50 20 Q69 22 67 46 Q65 35 60 31 Q52 26 43 30 Q36 35 33 46Z" fill="#8d857a" {...S} />
+      <path d="M39 27 Q50 23 61 28 M37 33 Q50 28 63 34" stroke="#6a635a" strokeWidth="1.2" fill="none" />
       <Eyes y={47} dx={7.5} rx={3} ry={1.8} pr={1.2} />
       <path d="M38 62 Q44 70 50 68 Q58 70 62 62 Q56 64 50 63 Q44 64 38 62Z" fill="#a8a29a" opacity=".85" stroke={INK} strokeWidth=".8" />
       <path d="M44 58 Q50 56 56 58" stroke="#6a3a30" strokeWidth="1.4" fill="none" />

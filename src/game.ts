@@ -91,6 +91,12 @@ function inShape(shape: Shape, r: number, c: number, R: number, C: number): bool
       if (ring % 4 === 1) return r === R - 1 - ring && c === midC;
       return c === C - 1 - ring && r === midR;
     }
+    case 'curtain': {
+      // 幕帘：顶部整幅，底边在中间被束起、两侧垂落（舞台幕布的剪影，左右对称）
+      const t = C > 1 ? c / (C - 1) : 0;
+      const wave = (R - 1) * (0.74 + 0.18 * Math.cos(t * Math.PI * 2));
+      return r <= wave;
+    }
   }
 }
 

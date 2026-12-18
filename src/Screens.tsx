@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CHARACTERS, CHAR_MAP, UNI, UNIVERSES, type UniverseId } from './data/characters';
 import { CHAPTERS, CHAPTER_MASTERY_STARS, LEVELS } from './levels';
 import { Portrait } from './art/Sprite';
@@ -246,6 +246,15 @@ export function LevelSelect({
   onPlay: (id: number) => void;
 }) {
   const totalStars = LEVELS.reduce((a, l) => a + (profile.stars[l.id] || 0), 0);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  // 资深玩家向：进入选关页自动滚到「当前待打的那一关」，60 关之后不用再手动翻找
+  useEffect(() => {
+    const next = LEVELS.find((l) => l.id <= profile.unlocked && !(profile.stars[l.id] > 0));
+    if (!next) return;
+    const el = scrollRef.current?.querySelector<HTMLElement>(`[data-level="${next.id}"]`);
+    el?.scrollIntoView({ block: 'center' });
+    // profile.unlocked / stars 变化（通关后重进）时重新定位
+  }, [profile.unlocked, profile.stars]);
   return (
     <div className="screen" style={{ background: 'radial-gradient(ellipse at 50% 0%, #3a0810, #050305 70%)' }}>
       <div className="topbar">
@@ -258,7 +267,7 @@ export function LevelSelect({
           ★ {totalStars} / {LEVELS.length * 3}
         </div>
       </div>
-      <div className="scroll">
+      <div className="scroll" ref={scrollRef}>
         {CHAPTERS.map((chapter) => {
           const chapterLevels = LEVELS.filter((l) => l.id >= chapter.firstLevel && l.id <= chapter.lastLevel);
           const cleared = chapterLevels.filter((l) => (profile.stars[l.id] ?? 0) > 0).length;
@@ -286,6 +295,7 @@ export function LevelSelect({
                   return (
                     <button
                       key={l.id}
+                      data-level={l.id}
                       className={'lv-card' + (locked ? ' locked' : '')}
                       style={{ ['--accent' as string]: u.color, ['--glow' as string]: u.glow }}
                       disabled={locked}

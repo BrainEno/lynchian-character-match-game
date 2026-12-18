@@ -14,7 +14,8 @@ export type Shape =
   | 'wings'
   | 'pyramid'
   | 'arch'
-  | 'spiral';
+  | 'spiral'
+  | 'curtain';
 
 export interface Level {
   id: number;
@@ -33,12 +34,13 @@ export interface Level {
   veil: boolean;
   drift: number; // 0 = 关闭
   blackout: number; // 0 = 关闭
+  whisper: number; // 红房间低语：每隔 N 秒免费提示一对牌，0 = 关闭
   hints: number;
   shuffles: number;
   coffee: number;
 }
 
-type Opt = Partial<Pick<Level, 'walls' | 'veil' | 'drift' | 'blackout' | 'hints' | 'shuffles' | 'coffee'>>;
+type Opt = Partial<Pick<Level, 'walls' | 'veil' | 'drift' | 'blackout' | 'whisper' | 'hints' | 'shuffles' | 'coffee'>>;
 
 const L = (
   id: number,
@@ -71,6 +73,7 @@ const L = (
   veil: !!o.veil,
   drift: o.drift ?? 0,
   blackout: o.blackout ?? 0,
+  whisper: o.whisper ?? 0,
   hints: o.hints ?? 3,
   shuffles: o.shuffles ?? 2,
   coffee: o.coffee ?? 1,
@@ -94,6 +97,7 @@ export const CHAPTERS: Chapter[] = [
   { id: 3, title: '第三幕 · 梦境之外', subtitle: 'BEYOND THE DREAM', firstLevel: 21, lastLevel: 30, focus: '高密度棋盘与完整机制组合' },
   { id: 4, title: '第四幕 · 另一条公路', subtitle: 'THE OTHER ROAD', firstLevel: 31, lastLevel: 40, focus: '跨作品角色与旧机制变奏' },
   { id: 5, title: '第五幕 · 形状的回声', subtitle: 'SHAPES IN THE LODGE', firstLevel: 41, lastLevel: 50, focus: '双翼、回旋、金字塔与拱门' },
+  { id: 6, title: '第六幕 · 二十五年后', subtitle: 'AFTER TWENTY-FIVE YEARS', firstLevel: 51, lastLevel: 60, focus: '红房间的低语、幕帘棋盘与终局组合' },
 ];
 
 export const LEVELS: Level[] = [
@@ -151,4 +155,15 @@ export const LEVELS: Level[] = [
   L(48, '拱门之夜', 'Night of the Arch', '三张面孔藏在拱门里：红幕、换位与下坠。', 11, 7, 18, ['em', 'eh', 'ie', 'ss'], 'em', 4.7, 'down', 'arch', { veil: true, drift: 22 }),
   L(49, '双翼收拢', 'Folding Wings', '双翼向中线收拢，牌会偷偷换位。', 14, 8, 26, 'all', 'lh', 4.3, 'centerV', 'wings', { drift: 18, hints: 2 }),
   L(50, '最后的螺旋', 'The Last Spiral', '终章：回旋、红幕、停电、换位与向上漂浮，咖啡只剩最后一杯。', 14, 8, 33, 'all', 'tp', 4.0, 'up', 'spiral', { veil: true, drift: 16, blackout: 18, hints: 2, shuffles: 2, coffee: 1 }),
+  // ---- 第五辑（第 51 关起）：第六幕「二十五年后」，新机制「红房间低语」+ 新形状「幕帘」，仍然只追加 ----
+  L(51, '25 年后', 'After Twenty-Five Years', '二十五年过去了，红幕仍会低声说话——每隔一会儿，它会告诉你一对牌。', 12, 7, 18, ['tp'], 'tp', 5.0, 'none', 'curtain', { whisper: 14, hints: 3, shuffles: 2, coffee: 1 }),
+  L(52, '绿手套', 'Green Glove', '绿手套握紧了拳头：牌向下坠落，红幕后的脸等着被低语唤出。', 12, 7, 20, ['tp', 'md', 'bv'], 'tp', 4.8, 'down', 'rect', { whisper: 16, veil: true }),
+  L(53, '道吉的午后', "Dougie's Afternoon", '孪生的岛向中线靠拢，偶尔有人与你换位——听红房间的低语。', 13, 7, 20, ['tp', 'md'], 'tp', 4.7, 'centerH', 'twin', { whisper: 15, drift: 22 }),
+  L(54, '核爆之梦', 'The Atomic Dream', '回字形的虚空，灯会熄灭；低语穿过黑暗而来。', 13, 8, 24, 'all', 'tp', 4.6, 'none', 'ring', { whisper: 14, blackout: 22 }),
+  L(55, '玻璃盒', 'The Glass Box', '玻璃盒的四壁就是边框：牌向右堆叠，立柱是焊死的钢筋。', 13, 8, 24, ['tp', 'md', 'lh'], 'tp', 4.5, 'right', 'frame', { whisper: 16, walls: true }),
+  L(56, '杰弗里斯的门', "Jeffries' Door", '拱门就是那扇门：上下合拢，灯忽明忽暗，低语在蒸汽里。', 12, 8, 24, ['tp', 'bv', 'wh'], 'tp', 4.4, 'centerV', 'arch', { whisper: 15, blackout: 20 }),
+  L(57, '电线杆与商店', 'The Pole and the Store', '十字形的电线杆：牌向下坠，灯会灭，位置也会被换掉。', 13, 8, 24, ['tp', 'wh', 'lh'], 'tp', 4.3, 'down', 'cross', { whisper: 15, drift: 18, blackout: 18 }),
+  L(58, '无声窗帘杆', 'Silent Drape Runners', '幕帘形的跑道：牌向上漂浮，红幕遮住内里，立柱钉在墙上。', 13, 8, 24, ['tp', 'ss', 'em'], 'tp', 4.2, 'up', 'curtain', { whisper: 14, veil: true, walls: true }),
+  L(59, '公路屋安可', 'The Roadhouse Encore', '双翼是舞台的幕布：向中线收拢，换位与低语交替登场。', 14, 8, 26, 'all', 'md', 4.1, 'centerH', 'wings', { whisper: 15, drift: 18 }),
+  L(60, '我们都在梦里', 'We Are All in a Dream', '终局：幕帘落下，所有规则同时生效——但红房间会一直低语到最后一对。', 14, 8, 30, 'all', 'tp', 3.9, 'centerV', 'curtain', { whisper: 13, veil: true, walls: true, drift: 16, blackout: 18, hints: 2, shuffles: 2, coffee: 2 }),
 ];

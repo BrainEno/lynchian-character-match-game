@@ -28,6 +28,7 @@ import {
 import { writeRun, type Save } from './storage';
 import { applyResult } from './progress';
 import { addRecent } from './storage';
+import { boardBox, FIT_MIN_MOUSE, resolveCardSize } from './fit';
 import { ShareCard } from './ShareCard';
 import { dailyResultShareText } from './dailyShare';
 import { dateKey } from './daily';
@@ -69,6 +70,7 @@ const SHAPE: Record<string, string> = {
   pyramid: '金字塔',
   arch: '拱门',
   spiral: '回旋',
+  curtain: '幕帘',
 };
 
 export const mechanics = (l: Level) => {
@@ -79,6 +81,7 @@ export const mechanics = (l: Level) => {
   if (l.walls) t.push('立柱');
   if (l.drift) t.push('分身换位');
   if (l.blackout) t.push('突然停电');
+  if (l.whisper) t.push('红房间低语');
   return t;
 };
 
@@ -161,11 +164,6 @@ const TileView = memo(function TileView({ tile, x, y, w, h, sel, hint, warn, sha
 
 /** 触屏按下角色名的显示时长（毫秒） */
 const FLASH_MS = 1800;
-/** 自适应卡片宽度上下限（像素）。触屏设备下限更高，避免卡片小到点不准。 */
-const FIT_MIN_TOUCH = 30;
-const FIT_MIN_TOUCH_WIDE = 34;
-const FIT_MIN_MOUSE = 24;
-const FIT_MAX = 110;
 
 interface Ghost {
   key: number;
@@ -227,6 +225,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const driftAcc = useRef(0);
   const driftPair = useRef<[number, number] | null>(null);
   const blackAcc = useRef(0);
+  const whisperAcc = useRef(0);
   const tickN = useRef(0);
   const timeouts = useRef<number[]>([]);
   // 停电的预警闪烁与黑屏超时：必须能在暂停时整体取消，否则暂停后仍会变黑
@@ -275,30 +274,18 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   }, []);
 
   const { cols, rows } = level;
-  const fit = useMemo(() => {
-    // 按实际布局公式反推可容纳的卡片宽度（gap/pad 见下方 G 的计算）。
-    const availW = area.w - 12;
-    const availH = area.h - 12;
-    const s1 = (availW + 3) / (cols + 0.9) - 3;
-    const s2 = ((availH + 3) / (rows + 0.9) - 3) / 1.2;
-    const raw = Math.floor(Math.min(s1, s2));
-    // 触屏设备：宁可让棋盘可滚动，也不把卡片缩到手指点不准的尺寸。
-    const coarse = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
-    const minFit = coarse ? (area.w >= 400 ? FIT_MIN_TOUCH_WIDE : FIT_MIN_TOUCH) : FIT_MIN_MOUSE;
-    return Math.max(minFit, Math.min(FIT_MAX, raw));
-  }, [area, cols, rows]);
-  const size = settings.auto ? fit : settings.cardSize;
-  const G = useMemo(() => {
-    const w = size;
-    const h = Math.round(size * 1.2);
-    // 小卡片时收紧间距与边距，给窄屏手机多留一点可用空间
-    const gap = size <= 34 ? 2 : Math.max(3, Math.round(size * 0.07));
-    const pw = w + gap;
-    const ph = h + gap;
-    const padX = Math.max(10, Math.round(pw * (size <= 40 ? 0.42 : 0.5)));
-    const padY = Math.max(10, Math.round(ph * (size <= 40 ? 0.42 : 0.5)));
-    return { w, h, gap, pw, ph, padX, padY, W: cols * pw - gap + padX * 2, H: rows * ph - gap + padY * 2 };
-  }, [size, cols, rows]);
+  /** 触屏设备（pointer: coarse）：卡片下限更高，宁可让棋盘可滚动，也不把卡片缩到手指点不准 */
+  const coarse = useMemo(() => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches, []);
+  /**
+   * 卡片尺寸：用与渲染完全相同的 boardBox 公式二分反查「能完整放进可视区的最大宽度」，
+   * 而不是近似估算——估算曾经高估可容纳尺寸，导致底部卡片被截断、需要滚动才能玩。
+   * 手动尺寸也会截到 cap：任何情况下桌面端棋盘都完整可见。
+   */
+  const { size, cap } = useMemo(
+    () => resolveCardSize({ areaW: area.w, areaH: area.h, cols, rows, auto: settings.auto, cardSize: settings.cardSize, coarse }),
+    [area, cols, rows, settings.auto, settings.cardSize, coarse],
+  );
+  const G = useMemo(() => boardBox(size, cols, rows), [size, cols, rows]);
   const Gref = useRef(G);
   Gref.current = G;
 
@@ -387,11 +374,32 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           }, 800);
         }
       }
+      // 红房间的低语：每隔 N 秒免费提示一对牌（不消耗道具）
+      if (level.whisper) {
+        whisperAcc.current += 0.25;
+        if (whisperAcc.current >= level.whisper) {
+          whisperAcc.current = 0;
+          const mv = findHint(runRef.current.grid, level.gravity);
+          if (mv) {
+            const a = runRef.current.grid[mv.a[0]][mv.a[1]];
+            const b = runRef.current.grid[mv.b[0]][mv.b[1]];
+            if (a && b) {
+              const ids = [a.id, b.id];
+              setHintIds(ids);
+              audio.hint();
+              later(
+                () => setHintIds((prev) => prev.filter((x) => x !== ids[0] && x !== ids[1])),
+                2600,
+              );
+            }
+          }
+        }
+      }
       tickN.current++;
       if (!isDaily && tickN.current % 20 === 0) writeRun(runRef.current);
     }, 250);
     return () => clearInterval(id);
-  }, [phase, level.drift, level.blackout, later, isDaily, levelId, onProfile]);
+  }, [phase, level.drift, level.blackout, level.whisper, later, isDaily, levelId, onProfile]);
 
   // 离开对局中（暂停 / 通关 / 失败）时，取消未完成的停电并恢复正常画面
   useEffect(() => {
@@ -691,7 +699,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       </div>
       {showSettings && (
         <div className="pop">
-          <SettingsPanel profile={profile} onProfile={onProfile} currentSize={size} />
+          <SettingsPanel profile={profile} onProfile={onProfile} currentSize={size} maxSize={cap} />
         </div>
       )}
       {dark && <div className="darkbanner">— 停 电 —</div>}
@@ -755,7 +763,15 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         <div className="hovername">{hoverChar ? `${hoverChar.zh} · ${hoverChar.en}` : <span className="hover-hint">点按卡片查看角色名</span>}</div>
         <div className="sizer">
           <span className="sizer-label">卡片</span>
-          <input type="range" min={24} max={110} value={size} onChange={(e) => setSize(+e.target.value)} aria-label="卡片大小" />
+          {/* 上限 = 当前窗口刚好放得下的尺寸：拖到头就是「最大且完整可见」，不会再拖出需要滚动的棋盘 */}
+          <input
+            type="range"
+            min={FIT_MIN_MOUSE}
+            max={Math.max(cap, size)}
+            value={size}
+            onChange={(e) => setSize(+e.target.value)}
+            aria-label="卡片大小"
+          />
           <span className="sizer-val">{size}</span>
           <button
             className="btn sm"
@@ -805,7 +821,10 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                 </span>
               )}
             </div>
-            <small className="rules">错误连接扣 {MISTAKE_PENALTY} 秒 · 连击越高，时间回补越多 · 剩余道具会结转到下一关</small>
+            <small className="rules">
+              错误连接扣 {MISTAKE_PENALTY} 秒 · 连击越高，时间回补越多 · 剩余道具会结转到下一关
+              {level.whisper > 0 ? ' · 红房间每隔一会儿会低语，免费指出一对牌' : ''}
+            </small>
             <div className="row">
               <button className="btn" onClick={onExit}>
                 返回

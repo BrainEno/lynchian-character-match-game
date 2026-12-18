@@ -7,13 +7,14 @@ import { CaseBoard } from './CaseBoard';
 import { Journal } from './Journal';
 import { HowTo } from './HowTo';
 import { Dossier } from './Dossier';
+import { AuditGallery } from './AuditGallery';
 import { SpriteSheet } from './art/Sprite';
 import { audio } from './audio';
 import { dailyBoard, dailyDossierSeed, dailyMemoryPlan, dailyQuizPlan, dateKey, type DailyMemorySizeId } from './daily';
 import { loadRun, loadSave, resetAll, writeRun, writeSave, defaultSave, type Save } from './storage';
 import type { Grid, Run } from './game';
 
-type Screen = 'title' | 'levels' | 'game' | 'gallery' | 'quiz' | 'memory' | 'dossier' | 'case' | 'journal';
+type Screen = 'title' | 'levels' | 'game' | 'gallery' | 'quiz' | 'memory' | 'dossier' | 'case' | 'journal' | 'audit';
 
 function makeGrain() {
   const c = document.createElement('canvas');
@@ -32,7 +33,15 @@ function makeGrain() {
 
 export default function App() {
   const [profile, setProfile] = useState<Save>(() => loadSave());
-  const [screen, setScreen] = useState<Screen>('title');
+  // #audit 直达「角色考据审阅」画廊（重设计对照页）
+  const [screen, setScreen] = useState<Screen>(() => (window.location.hash === '#audit' ? 'audit' : 'title'));
+  useEffect(() => {
+    const onHash = () => {
+      if (window.location.hash === '#audit') setScreen('audit');
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   const [levelId, setLevelId] = useState(1);
   const [resume, setResume] = useState<Run | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -235,6 +244,7 @@ export default function App() {
         />
       )}
       {screen === 'case' && <CaseBoard profile={profile} onBack={() => setScreen('title')} />}
+      {screen === 'audit' && <AuditGallery onBack={() => setScreen('title')} />}
       {screen === 'journal' && (
         <Journal
           profile={profile}

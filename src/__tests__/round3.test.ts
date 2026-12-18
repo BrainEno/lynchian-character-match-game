@@ -66,11 +66,12 @@ describe('翻牌的扩展牌桌', () => {
 });
 
 describe('关卡与存档', () => {
-  it('新增的 31–50 关只做追加：ID 连续且没有被重排', () => {
-    expect(LEVELS.length).toBe(50);
+  it('新增的 31–60 关只做追加：ID 连续且没有被重排', () => {
+    expect(LEVELS.length).toBe(60);
     expect(LEVELS[30].id).toBe(31);
     expect(LEVELS[39].id).toBe(40);
     expect(LEVELS[49].id).toBe(50);
+    expect(LEVELS[59].id).toBe(60);
   });
 
   it('v1 老存档没有 dossier 字段也能正常迁移', () => {
