@@ -163,7 +163,7 @@ npm run preview    # 在 http://localhost:4173 预览生产构建（会启用离
 | --- | --- |
 | `npm test` | 运行单元测试（求解器、构造解、洗牌、提示、道具结转、关卡等） |
 | `npm run typecheck` | TypeScript 类型检查 |
-| `npm run icon` | 重新生成应用图标 `public/icon-512.png`（由 `scripts/make-icon.mjs` 绘制） |
+| `npm run icon` | 重新生成应用图标：`src-tauri/app-icon.png`（1024 母版）、`public/icon-512.png`、`public/icon-192.png`（由 `scripts/make-icon.mjs` 绘制；随后运行 `npx tauri icon src-tauri/app-icon.png` 可刷新各平台图标） |
 
 ## 开发环境与调试脚本
 

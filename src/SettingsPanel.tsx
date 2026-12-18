@@ -6,21 +6,25 @@ interface Props {
   onProfile: (f: (p: Save) => Save) => void;
   /** 当前实际卡片尺寸（游戏内传入），关闭自适应时用它避免尺寸跳变 */
   currentSize?: number;
+  /** 当前窗口刚好放得下的最大卡片尺寸（游戏内传入）；滑杆不超过它，避免棋盘溢出需要滚动 */
+  maxSize?: number;
 }
 
-export function SettingsPanel({ profile, onProfile, currentSize }: Props) {
+export function SettingsPanel({ profile, onProfile, currentSize, maxSize }: Props) {
   const s = profile.settings;
   const set = (patch: Partial<Settings>) => onProfile((p) => ({ ...p, settings: { ...p.settings, ...patch } }));
+  // 手动尺寸可能大于当前窗口的容纳上限（换了更小的窗口）：显示与滑杆都以实际生效值为准
+  const shown = Math.min(s.cardSize, maxSize ?? 110);
   return (
     <div className="settings">
       <h4>卡片 · CARD SIZE</h4>
       <div className="line">
-        <span>大小 {s.auto ? '（自适应）' : s.cardSize + 'px'}</span>
+        <span>大小 {s.auto ? '（自适应）' : shown + 'px'}</span>
         <input
           type="range"
           min={24}
-          max={110}
-          value={s.cardSize}
+          max={maxSize ?? 110}
+          value={shown}
           onChange={(e) => set({ cardSize: +e.target.value, auto: false })}
         />
       </div>

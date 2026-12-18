@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "icon": "node scripts/make-icon.mjs public/icon-512.png 512",
+    "icon": "node scripts/make-icon.mjs src-tauri/app-icon.png 1024 && node scripts/make-icon.mjs public/icon-512.png 512 && node scripts/make-icon.mjs public/icon-192.png 192",
     "doctor": "node scripts/doctor.mjs all",
     "doctor:android": "node scripts/doctor.mjs android",
     "doctor:sh": "bash scripts/doctor.sh all",
