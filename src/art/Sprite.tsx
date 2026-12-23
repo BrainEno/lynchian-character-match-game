@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { CHARACTERS } from '../data/characters';
 import { Scene } from './scenes';
 import type { Art } from './kit';
@@ -39,10 +39,29 @@ export function SpriteSheet() {
   );
 }
 
+const BASE = import.meta.env.BASE_URL || './';
+
 export const Portrait = memo(function Portrait({ id, className }: { id: string; className?: string }) {
+  const [fallback, setFallback] = useState(false);
+
+  if (fallback) {
+    return (
+      <svg viewBox="0 0 100 120" className={className} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <use href={'#p-' + id} width="100" height="120" />
+      </svg>
+    );
+  }
+
   return (
-    <svg viewBox="0 0 100 120" className={className} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <use href={'#p-' + id} width="100" height="120" />
-    </svg>
+    <img
+      src={`${BASE}cards/${id}.webp`}
+      alt=""
+      aria-hidden="true"
+      className={className}
+      style={{ objectFit: 'cover', objectPosition: 'center 25%' }}
+      draggable={false}
+      decoding="async"
+      onError={() => setFallback(true)}
+    />
   );
 });
