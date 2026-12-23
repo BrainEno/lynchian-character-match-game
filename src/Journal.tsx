@@ -38,7 +38,7 @@ export function Journal({ profile, onBack, onReplayDaily }: {
   const today = dateKey();
   const [month, setMonth] = useState(today.slice(0, 7));
   const [pick, setPick] = useState<string | null>(null);
-  const [sharing, setSharing] = useState<null | { title: string; sub?: string; score: number; stars?: number; lines: string[]; date: string; kind: 'link' | 'dossier' | 'quiz' | 'memory' }>(null);
+  const [sharing, setSharing] = useState<null | { title: string; subtitle?: string; score: number; stars?: number; lines: string[]; date: string; kind: 'link' | 'dossier' | 'quiz' | 'memory' }>(null);
 
   const d: DailyState = profile.progress.daily;
   const cells = useMemo(() => calendarMonth(d, month, today), [d, month, today]);
@@ -166,7 +166,7 @@ export function Journal({ profile, onBack, onReplayDaily }: {
                 setSharing({
                   kind: 'quiz',
                   title: '档案指认 · 纪录',
-                  sub: 'CASE FILE · PERSONAL BEST',
+                  subtitle: 'CASE FILE · PERSONAL BEST',
                   score: q.bestScore,
                   lines: [`最长连对 ×${q.bestStreak}`, `累计答对 ${q.correct} / ${q.rounds}`],
                   date: today,
@@ -184,7 +184,7 @@ export function Journal({ profile, onBack, onReplayDaily }: {
                 setSharing({
                   kind: 'memory',
                   title: '红房间翻牌 · 纪录',
-                  sub: 'RED ROOM · PERSONAL BEST',
+                  subtitle: 'RED ROOM · PERSONAL BEST',
                   score: Math.max(0, ...Object.values(m.best).map((b) => b.stars * 1000 - b.moves)),
                   lines: Object.entries(m.best).map(([k, b]) => `${k} · ${b.moves} 步 · ${'★'.repeat(b.stars)}`),
                   date: today,
@@ -202,7 +202,7 @@ export function Journal({ profile, onBack, onReplayDaily }: {
                 setSharing({
                   kind: 'dossier',
                   title: '一桩命案 · 纪录',
-                  sub: 'DOSSIER · PERSONAL BEST',
+                  subtitle: 'DOSSIER · PERSONAL BEST',
                   score: ds.bestScore,
                   lines: [`已结案 ${ds.wins} 桩`, `最长连击 ×${ds.bestStreak}`, `正确率 ${ds.rounds > 0 ? Math.round((ds.correct / ds.rounds) * 100) : 0}%`],
                   date: today,
@@ -232,7 +232,7 @@ export function Journal({ profile, onBack, onReplayDaily }: {
                   key={`${r.at}-${i}`}
                   className="journal-recent-row"
                   onClick={() =>
-                    setSharing({ kind: r.kind, title: r.title, sub: r.sub, score: r.score, stars: r.stars, lines: r.lines, date: r.date })
+                    setSharing({ kind: r.kind, title: r.title, subtitle: r.sub, score: r.score, stars: r.stars, lines: r.lines, date: r.date })
                   }
                 >
                   <span className="journal-recent-kind" style={{ color: KIND_META[r.kind].color }}>

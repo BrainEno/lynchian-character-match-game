@@ -1086,9 +1086,21 @@ input[type=range] { accent-color: var(--vermilion); width: 120px; }
 }
 
 /* ---------- 分享卡 / 玩法说明 / 梦境日志 / 存档工具 ---------- */
-.share-panel { max-width: min(460px, 94vw); }
+.dossier-reveal {
+  width: 100%; max-width: 640px; padding: 12px 16px;
+  background: var(--paper-card); border: 1px solid var(--ink);
+  border-left: 4px solid var(--vermilion); text-align: left;
+  animation: pop .2s;
+}
+.dossier-reveal.ok { border-left-color: var(--sage); }
+.dossier-reveal-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dossier-reveal-head strong { font-family: var(--serif); font-size: 1.05rem; letter-spacing: .1em; color: var(--ink); }
+.dossier-reveal-work { font-size: .74rem; color: var(--muted); letter-spacing: .06em; flex: 1; }
+.dossier-reveal-line { margin: 8px 0 0; font-family: var(--serif); font-size: .88rem; line-height: 1.65; color: var(--ink-2); }
+
+.share-panel { max-width: min(460px, 94vw); max-height: calc(100dvh - 32px); overflow: auto; }
 .share-preview {
-  margin: 12px auto 4px; width: 100%; max-width: 360px;
+  margin: 12px auto 4px; width: 100%; max-width: min(320px, 48vh);
   border: 1px solid var(--ink); overflow: hidden;
   box-shadow: 5px 5px 0 rgba(20, 18, 16, 0.14); background: var(--paper);
 }
