@@ -455,8 +455,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--vermilion);
   padding: 10px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
 }
 .scroll-hint {
-  position: relative; z-index: 6; text-align: center; padding: 2px 8px;
-  font-size: .66rem; letter-spacing: .14em; color: var(--muted); pointer-events: none;
+  position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 7;
+  text-align: center; padding: 3px 10px;
+  background: rgba(243, 239, 230, 0.94); border: 1px solid var(--rule);
+  font-size: .66rem; letter-spacing: .14em; color: var(--muted); pointer-events: none; white-space: nowrap;
 }
 .board { position: relative; margin: auto; flex: none; transition: filter .35s; }
 .board.hide { filter: blur(12px) opacity(.35); pointer-events: none; }
@@ -532,8 +534,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--vermilion);
 .board.dark .tile .art { opacity: .05; filter: brightness(.2); }
 .board.dark .tile.sel .art { opacity: .65; filter: none; }
 @media (hover: hover) { .board.dark .tile:hover .art { opacity: .65; filter: none; } }
-.board.flicker .tile .art { animation: flickart .16s infinite; }
-@keyframes flickart { 0% { opacity: 1 } 50% { opacity: .18 } 100% { opacity: .85 } }
+.board.flicker .tile .art { animation: flickart .4s ease-in-out infinite; }
+@keyframes flickart { 0%, 100% { opacity: 1 } 50% { opacity: .55 } }
 
 /* 障碍墙：利落的黑白锯齿几何块 */
 .wall {

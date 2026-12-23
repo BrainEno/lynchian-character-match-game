@@ -263,11 +263,16 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     };
   }, [isDaily]);
 
-  /* ----- 尺寸自适应（布局阶段同步测量，避免首帧用默认尺寸渲染后再滑动） ----- */
+  /* ----- 尺寸自适应（布局阶段同步测量；使用 offsetWidth/offsetHeight 免疫滚动条显隐引起的 ResizeObserver 振荡） ----- */
   useLayoutEffect(() => {
     const el = areaRef.current;
     if (!el) return;
-    const upd = () => setArea({ w: el.clientWidth, h: el.clientHeight });
+    const upd = () => {
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      if (w <= 0 || h <= 0) return;
+      setArea((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
     upd();
     const ro = new ResizeObserver(upd);
     ro.observe(el);
@@ -275,30 +280,42 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   }, []);
 
   const { cols, rows } = level;
+  const calcGeo = useCallback((s: number) => {
+    const w = s;
+    const h = Math.round(s * 1.2);
+    // 小卡片时收紧间距与边距，给窄屏手机多留一点可用空间
+    const gap = s <= 34 ? 2 : Math.max(3, Math.round(s * 0.07));
+    const pw = w + gap;
+    const ph = h + gap;
+    const padX = Math.max(10, Math.round(pw * (s <= 40 ? 0.42 : 0.5)));
+    const padY = Math.max(10, Math.round(ph * (s <= 40 ? 0.42 : 0.5)));
+    return { w, h, gap, pw, ph, padX, padY, W: cols * pw - gap + padX * 2, H: rows * ph - gap + padY * 2 };
+  }, [cols, rows]);
+
   const fit = useMemo(() => {
-    // 按实际布局公式反推可容纳的卡片宽度（gap/pad 见下方 G 的计算）。
-    const availW = area.w - 12;
-    const availH = area.h - 12;
-    const s1 = (availW + 3) / (cols + 0.9) - 3;
-    const s2 = ((availH + 3) / (rows + 0.9) - 3) / 1.2;
-    const raw = Math.floor(Math.min(s1, s2));
+    // 扣除 .board-area 上下左右 10px 内边距（共 20px）及 4px 缓冲，用精确布局公式二分求解最大卡片宽度，彻底杜绝溢出导致的滚动条/提示条振荡闪烁
+    const availW = Math.max(0, area.w - 24);
+    const availH = Math.max(0, area.h - 24);
     // 触屏设备：宁可让棋盘可滚动，也不把卡片缩到手指点不准的尺寸。
     const coarse = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
     const minFit = coarse ? (area.w >= 400 ? FIT_MIN_TOUCH_WIDE : FIT_MIN_TOUCH) : FIT_MIN_MOUSE;
-    return Math.max(minFit, Math.min(FIT_MAX, raw));
-  }, [area, cols, rows]);
+    let lo = minFit;
+    let hi = FIT_MAX;
+    let best = minFit;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const g = calcGeo(mid);
+      if (g.W <= availW && g.H <= availH) {
+        best = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return best;
+  }, [area, calcGeo]);
   const size = settings.auto ? fit : settings.cardSize;
-  const G = useMemo(() => {
-    const w = size;
-    const h = Math.round(size * 1.2);
-    // 小卡片时收紧间距与边距，给窄屏手机多留一点可用空间
-    const gap = size <= 34 ? 2 : Math.max(3, Math.round(size * 0.07));
-    const pw = w + gap;
-    const ph = h + gap;
-    const padX = Math.max(10, Math.round(pw * (size <= 40 ? 0.42 : 0.5)));
-    const padY = Math.max(10, Math.round(ph * (size <= 40 ? 0.42 : 0.5)));
-    return { w, h, gap, pw, ph, padX, padY, W: cols * pw - gap + padX * 2, H: rows * ph - gap + padY * 2 };
-  }, [size, cols, rows]);
+  const G = useMemo(() => calcGeo(size), [calcGeo, size]);
   const Gref = useRef(G);
   Gref.current = G;
 

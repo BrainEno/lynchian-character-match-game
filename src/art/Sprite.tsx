@@ -60,7 +60,6 @@ export const Portrait = memo(function Portrait({ id, className }: { id: string; 
       className={className}
       style={{ objectFit: 'cover', objectPosition: 'center 25%' }}
       draggable={false}
-      decoding="async"
       onError={() => setFallback(true)}
     />
   );
