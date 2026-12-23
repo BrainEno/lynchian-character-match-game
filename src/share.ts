@@ -127,6 +127,7 @@ function seal(g: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
 
 /** 绘制分享卡，返回 dataURL */
 export function drawShareCard(info: ShareInfo): string {
+  try {
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -187,13 +188,13 @@ export function drawShareCard(info: ShareInfo): string {
   const zhW = g.measureText('红房间').width;
   g.font = `500 23px ${SANS}`;
   g.fillStyle = 'rgba(226, 178, 150, .68)';
-  g.fillText(`THE RED ROOM · ${KIND_EN[info.kind]}`, pad + zhW + 18, 165);
+  g.fillText(`THE RED ROOM · ${(KIND_EN[info.kind] ?? 'RED ROOM')}`, pad + zhW + 18, 165);
 
   // 右侧：玩法 + 日期（右上角单独成列，绝不与左侧标语抢宽度）
   g.textAlign = 'right';
   g.fillStyle = 'rgba(226, 178, 150, .45)';
   g.font = `500 21px ${SANS}`;
-  g.fillText(KIND_LABEL[info.kind], W - pad, 104);
+  g.fillText((KIND_LABEL[info.kind] ?? '红房间'), W - pad, 104);
   g.font = `500 24px ${SANS}`;
   g.fillStyle = 'rgba(226, 178, 150, .7)';
   g.fillText(info.date, W - pad, 150);
@@ -258,7 +259,7 @@ export function drawShareCard(info: ShareInfo): string {
 
   // —— 说明行
   g.font = `500 32px ${SANS}`;
-  for (const line of info.lines.slice(0, 4)) {
+  for (const line of (info.lines ?? []).slice(0, 4)) {
     g.fillStyle = 'rgba(240, 216, 200, .82)';
     g.fillText(line, pad, y + 46);
     y += 52;
@@ -325,6 +326,9 @@ export function drawShareCard(info: ShareInfo): string {
   g.fillText(`${CHARACTERS.length} 张面孔 · 四种玩法 · 一条会拐弯的闪电`, pad, H - pad + 22);
 
   return canvas.toDataURL('image/png');
+  } catch {
+    return '';
+  }
 }
 
 /** 把 dataURL 转成可分享的 File */
@@ -356,20 +360,29 @@ export async function shareOrDownload(dataUrl: string, info: ShareInfo): Promise
     try {
       await nav.share({ files: [file], title: '红房间战绩', text: `${info.title} · ${info.score ?? ''}`.trim() });
       return 'shared';
-    } catch {
-      /* 用户取消或系统拒绝，退化到下载 */
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return 'failed';
+      /* 系统拒绝时退化到 Blob 下载 */
     }
   }
+  let objectUrl: string | null = null;
   try {
     const a = document.createElement('a');
-    a.href = dataUrl;
+    if (file && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      objectUrl = URL.createObjectURL(file);
+      a.href = objectUrl;
+    } else {
+      a.href = dataUrl;
+    }
     a.download = fileName(info);
-    a.rel = 'noopener';
+    a.style.display = 'none';
     document.body.appendChild(a);
     a.click();
     a.remove();
+    if (objectUrl) window.setTimeout(() => URL.revokeObjectURL(objectUrl!), 4000);
     return 'downloaded';
   } catch {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
     return 'failed';
   }
 }

@@ -89,7 +89,7 @@ describe('每日案卷实际交互回归', () => {
     const evidence = container.querySelector<HTMLButtonElement>('.dossier-card');
     expect(evidence).not.toBeNull();
     fireEvent.click(evidence!);
-    await waitFor(() => expect(screen.getByLabelText('第 2 轮')).toBeTruthy(), { timeout: 2500 });
+    await waitFor(() => expect(screen.getByLabelText('第 2 轮')).toBeTruthy(), { timeout: 5000 });
     expect(container.querySelector('.dossier-intro')).toBeNull();
     expect(container.querySelectorAll('.dossier-card')).toHaveLength(3);
   });

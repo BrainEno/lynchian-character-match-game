@@ -67,7 +67,7 @@ export const CHARACTERS: Character[] = [
   C('woodsman', '伐木工', 'The Woodsman', 'tp', '双峰：回归', 'industrial', '被烟灰涂黑的脸，收音机里念着一首能让人昏睡的诗。'),
   C('sarah', '莎拉·帕尔默', 'Sarah Palmer', 'tp', '双峰：回归', 'woods', '一位母亲的悲伤。当脸被剥开时，里面是深不见底的黑夜。'),
   C('jeffries', '菲利普·杰弗里斯', 'Phillip Jeffries', 'tp', '双峰 / 双峰：回归', 'lodge', '消失多年的探员，后来以一把冒着蒸汽的水壶的形态继续发言。'),
-  C('experiment', '实验体', 'The Experiment', 'tp', '双峰：回归', 'woods', '从小木屋里长出来的会说话的枯树，嘴巴里吐出新的鲍勃。'),
+  C('experiment', '实验体', 'The Experiment', 'tp', '双峰：回归', 'lodge', '纽约玻璃盒与核爆虚空中的苍白无眼实体，口中吐出包裹着鲍勃的黑烟与光球。'),
   C('truman', '杜鲁门警长', 'Sheriff Harry S. Truman', 'tp', '双峰', 'woods', '宽厚而稳重的警长，是小镇里最让人安心的那枚星徽。'),
   C('josie', '乔西·帕卡德', 'Josie Packard', 'tp', '双峰', 'woods', '在抽屉拉手里睁开眼睛的女人，木头记住了她的泪水。'),
   C('owl', '猫头鹰', 'The Owl', 'tp', '双峰', 'woods', '"猫头鹰不是它们看上去的那样。"洞穴壁画上的同心圆正在注视你。'),

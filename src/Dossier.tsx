@@ -103,6 +103,7 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
   const [sharing, setSharing] = useState(false);
   const timers = useRef<number[]>([]);
   const lockRef = useRef(false);
+  const pendingAdvanceRef = useRef<(() => void) | null>(null);
   /** 已走完的轮数（用 ref 计数，避免在 setState 更新器里做副作用） */
   const roundNoRef = useRef(0);
   /** 本页第几局（普通对局「再来一桩」时换题，避免每次都是同一组题） */
@@ -121,6 +122,7 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
   const finish = useCallback(() => {
     timers.current.forEach((i) => clearTimeout(i));
     timers.current = [];
+    pendingAdvanceRef.current = null;
     setPhase('done');
     if (correctRef.current >= Math.min(4, mode.roundLimit)) audio.win();
     else audio.lose();
@@ -147,11 +149,35 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
       if (missed && mode.roundClock) setLives(nextLives);
       roundNoRef.current += 1;
       setIndex(roundNoRef.current);
+      pendingAdvanceRef.current = null;
       if (shouldFinishRound({ roundClock: mode.roundClock, lives: nextLives, roundsDone: roundNoRef.current, limit })) finish();
       else nextRound();
     },
     [limit, finish, nextRound, mode.roundClock, lives],
   );
+
+  const scheduleAdvance = useCallback(
+    (wonRound: boolean, missed: boolean, ms: number) => {
+      timers.current.forEach((i) => clearTimeout(i));
+      timers.current = [];
+      const runNext = () => {
+        if (pendingAdvanceRef.current !== runNext) return;
+        pendingAdvanceRef.current = null;
+        advance(wonRound, missed);
+      };
+      pendingAdvanceRef.current = runNext;
+      later(runNext, ms);
+    },
+    [advance, later],
+  );
+
+  const skipReveal = useCallback(() => {
+    const fn = pendingAdvanceRef.current;
+    if (!fn) return;
+    timers.current.forEach((i) => clearTimeout(i));
+    timers.current = [];
+    fn();
+  }, []);
 
   const start = () => {
     runCountRef.current += 1;
@@ -172,15 +198,15 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
     nextRound();
   };
 
-  // 整局限时（一桩命案）
+  // 整局限时（一桩命案）：揭示角色档案期间暂停倒计时，给玩家充裕时间阅读台词与出处
   useEffect(() => {
-    if (phase !== 'play' || !mode.clock) return;
+    if (phase !== 'play' || !mode.clock || reveal) return;
     const step = 100;
     const id = window.setInterval(() => {
       setClock((v) => Math.max(0, v - step / 1000));
     }, step);
     return () => clearInterval(id);
-  }, [phase, mode.clock]);
+  }, [phase, mode.clock, reveal]);
 
   const clockRef = useRef(clock);
   clockRef.current = clock;
@@ -205,8 +231,8 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
     setStreak(0);
     audio.warn();
     buzz(40);
-    later(() => advance(false, true), 800);
-  }, [phase, mode.roundClock, round, reveal, roundClock, later, advance]);
+    scheduleAdvance(false, true, 2600);
+  }, [phase, mode.roundClock, round, reveal, roundClock, scheduleAdvance]);
 
   const pick = (id: string) => {
     if (phase !== 'play' || !round || reveal || lockRef.current) return;
@@ -231,7 +257,7 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
       buzz(50);
     }
     onProfile((p) => ({ ...p, seen: { ...p.seen, [round.answer]: (p.seen[round.answer] ?? 0) + 1 } }));
-    later(() => advance(ok, !ok), ok ? 620 : 980);
+    scheduleAdvance(ok, !ok, ok ? 2400 : 3200);
   };
 
   const spendHint = () => {
@@ -378,11 +404,23 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
               );
             })}
           </div>
+          {reveal && CHAR_MAP[round.answer] && (
+            <div className={"dossier-reveal" + (reveal.ok ? " ok" : " bad")}>
+              <div className="dossier-reveal-head">
+                <strong>{CHAR_MAP[round.answer].zh}</strong>
+                <span className="dossier-reveal-work">{CHAR_MAP[round.answer].work}</span>
+                <button className="btn sm primary" onClick={skipReveal}>
+                  下一轮 →
+                </button>
+              </div>
+              <p className="dossier-reveal-line">“{CHAR_MAP[round.answer].line}”</p>
+            </div>
+          )}
           <div className="dossier-actions">
-            <button className="btn sm" onClick={spendHint} disabled={hintOn || hintsLeft <= 0}>
+            <button className="btn sm" onClick={spendHint} disabled={hintOn || hintsLeft <= 0 || !!reveal}>
               直觉 <span className="n">{hintsLeft}</span>
             </button>
-            <span className="dossier-tip">点一张卡，就把它推给答案</span>
+            <span className="dossier-tip">{reveal ? "可稍作停顿回味角色，或点「下一轮」立即继续" : "点一张卡，就把它推给答案"}</span>
           </div>
         </div>
       )}
