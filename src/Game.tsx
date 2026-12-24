@@ -2,6 +2,14 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { LEVELS, type Level } from './levels';
 import { CHAR_MAP, UNI } from './data/characters';
 import { Portrait } from './art/Sprite';
+import { SpriteCameo } from './art/SpriteCameo';
+import { SPRITE_MAP, hasSprite } from './data/sprites';
+import {
+  TICKET_SYMBOL,
+  calcLinkReward,
+  isSpriteUnlocked,
+  nextRedeemTarget,
+} from './data/economy';
 import { audio } from './audio';
 import {
   BANK_CAP,
@@ -27,7 +35,8 @@ import {
 } from './game';
 import { writeRun, type Save } from './storage';
 import { applyResult } from './progress';
-import { addRecent } from './storage';
+import { addCredits, addRecent } from './storage';
+import { dailyDoneOn } from './progress';
 import { ShareCard } from './ShareCard';
 import { dailyResultShareText } from './dailyShare';
 import { dateKey } from './daily';
@@ -215,7 +224,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const [dark, setDark] = useState(false);
   const [flicker, setFlicker] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [result, setResult] = useState<{ stars: number; bonus: number; score: number; found: string[]; carry: Bank; combo: number; timeLeft: number; mistakes: number } | null>(null);
+  const [result, setResult] = useState<{ stars: number; bonus: number; score: number; found: string[]; carry: Bank; combo: number; timeLeft: number; mistakes: number; creditsEarned: number; cameoId: string | null } | null>(null);
   const [sharing, setSharing] = useState(false);
   const guests = useMemo(() => guestUniverses(level, run.grid), [level, run.grid]);
   const carried = run.carried ?? EMPTY_BANK;
@@ -471,26 +480,37 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         shuffles: Math.min(BANK_CAP, r.shuffles),
         coffee: Math.min(BANK_CAP, r.coffee),
       };
-      setResult({ stars, bonus, score, found: r.found, carry, combo: r.maxCombo, timeLeft: r.timeLeft, mistakes: r.mistakes });
-      if (!isDaily) writeRun(null);
       const today = dailyKey ?? dateKey();
+      const firstClear = !isDaily && (profileRef.current.stars[levelId] ?? 0) === 0;
+      const alreadyDoneDaily = isDaily && dailyDoneOn(profileRef.current.progress.daily, today);
+      const creditsEarned = calcLinkReward({ firstClear, stars, isDaily, alreadyDoneDaily });
+      // 本关结算彩蛋：优先播放已兑换动画且本关新收录/出现的角色
+      const unlockedPool = Object.keys(SPRITE_MAP).filter((id) =>
+        isSpriteUnlocked(id, profileRef.current.unlockedSprites),
+      );
+      const cameoId = r.found.find((id) => unlockedPool.includes(id)) ?? unlockedPool[0] ?? null;
+      setResult({ stars, bonus, score, found: r.found, carry, combo: r.maxCombo, timeLeft: r.timeLeft, mistakes: r.mistakes, creditsEarned, cameoId });
+      if (!isDaily) writeRun(null);
       onProfile((p) => {
         if (isDaily && dailyKey) {
           return addRecent(
-            {
-              ...p,
-              plays: p.plays + 1,
-              progress: applyResult(p.progress, {
-                levelId,
-                won: true,
-                stars,
-                score,
-                maxCombo: r.maxCombo,
-                timeLeft: r.timeLeft,
-                date: today,
-                daily: true,
-              }),
-            },
+            addCredits(
+              {
+                ...p,
+                plays: p.plays + 1,
+                progress: applyResult(p.progress, {
+                  levelId,
+                  won: true,
+                  stars,
+                  score,
+                  maxCombo: r.maxCombo,
+                  timeLeft: r.timeLeft,
+                  date: today,
+                  daily: true,
+                }),
+              },
+              creditsEarned,
+            ),
             {
               kind: 'link',
               title: `每日连连看 · ${level.zh}`,
@@ -503,24 +523,27 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           );
         }
         return addRecent(
-          {
-            ...p,
-            unlocked: Math.max(p.unlocked, Math.min(LEVELS.length, levelId + 1)),
-            stars: { ...p.stars, [levelId]: Math.max(p.stars[levelId] || 0, stars) },
-            best: { ...p.best, [levelId]: Math.max(p.best[levelId] || 0, score) },
-            plays: p.plays + 1,
-            bank: carry,
-            progress: applyResult(p.progress, {
-              levelId,
-              won: true,
-              stars,
-              score,
-              maxCombo: r.maxCombo,
-              timeLeft: r.timeLeft,
-              date: today,
-              daily: false,
-            }),
-          },
+          addCredits(
+            {
+              ...p,
+              unlocked: Math.max(p.unlocked, Math.min(LEVELS.length, levelId + 1)),
+              stars: { ...p.stars, [levelId]: Math.max(p.stars[levelId] || 0, stars) },
+              best: { ...p.best, [levelId]: Math.max(p.best[levelId] || 0, score) },
+              plays: p.plays + 1,
+              bank: carry,
+              progress: applyResult(p.progress, {
+                levelId,
+                won: true,
+                stars,
+                score,
+                maxCombo: r.maxCombo,
+                timeLeft: r.timeLeft,
+                date: today,
+                daily: false,
+              }),
+            },
+            creditsEarned,
+          ),
           {
             kind: 'link',
             title: `第 ${levelId} 关 · ${level.zh}`,
@@ -902,6 +925,35 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                 {result.carry.hints + result.carry.shuffles + result.carry.coffee > 0
                   ? `下一关结转：提示 ${result.carry.hints} · 洗牌 ${result.carry.shuffles} · 咖啡 ${result.carry.coffee}`
                   : '本关道具已用完，下一关不结转'}
+              </div>
+            )}
+            {result.creditsEarned > 0 && (() => {
+              const target = nextRedeemTarget(profile.credits, profile.seen, profile.unlockedSprites);
+              return (
+                <div className="settle-ticket-box">
+                  <div className="settle-ticket-gain">
+                    <span className="ticket-mark">{TICKET_SYMBOL}</span>
+                    <b>+{result.creditsEarned}</b>
+                    <span className="settle-ticket-bal">当前 {profile.credits}</span>
+                  </div>
+                  {target && (
+                    <div className="settle-ticket-goal">
+                      <div className="settle-ticket-bar">
+                        <i style={{ width: `${Math.round(target.progress * 100)}%` }} />
+                      </div>
+                      <span>
+                        {target.missing === 0
+                          ? `可前往收藏馆兑换「${target.zh}」红幕演出`
+                          : `距离兑换「${target.zh}」红幕演出还差 ${TICKET_SYMBOL} ${target.missing}`}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+            {result.cameoId && hasSprite(result.cameoId) && (
+              <div className="game-won-cameo" aria-label={`${CHAR_MAP[result.cameoId]?.zh ?? result.cameoId} 亮相庆祝`}>
+                <SpriteCameo id={result.cameoId} variant={SPRITE_MAP[result.cameoId].motion} size={86} loop />
               </div>
             )}
             {result.found.length > 0 && (

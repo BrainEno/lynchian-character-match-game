@@ -1,0 +1,30 @@
+{
+  "cooper": {
+    "file": "cooper.webp",
+    "frames": 4,
+    "frameW": 256,
+    "frameH": 256,
+    "sizeKB": 30.4
+  },
+  "mfap": {
+    "file": "mfap.webp",
+    "frames": 4,
+    "frameW": 256,
+    "frameH": 256,
+    "sizeKB": 49.2
+  },
+  "loglady": {
+    "file": "loglady.webp",
+    "frames": 4,
+    "frameW": 256,
+    "frameH": 256,
+    "sizeKB": 41.4
+  },
+  "laura": {
+    "file": "laura.webp",
+    "frames": 4,
+    "frameW": 256,
+    "frameH": 256,
+    "sizeKB": 32.6
+  }
+}

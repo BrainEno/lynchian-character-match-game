@@ -1389,3 +1389,647 @@ input[type=range] { accent-color: var(--vermilion); width: 120px; }
   .menu-streak { display: none; }
 }
 .app.reduce-motion .journal-cell, .app.reduce-motion .share-preview img { transition: none; }
+
+/* ---------- 雪碧图角色彩蛋 · SpriteCameo ---------- */
+.sprite-cameo {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: var(--sprite-size, 112px);
+  overflow: hidden;
+  user-select: none;
+}
+.sprite-cameo.is-pose {
+  width: var(--sprite-size, 112px);
+}
+.sprite-cameo.is-walk {
+  width: 100%;
+  min-width: calc(var(--sprite-size, 112px) * 1.6);
+  justify-content: flex-start;
+}
+.sprite-cameo-track {
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+  will-change: transform;
+}
+.sprite-cameo.is-walk .sprite-cameo-track {
+  animation: sprite-walk-across 3.4s linear 1 forwards;
+}
+.sprite-cameo-actor {
+  width: var(--sprite-size, 112px);
+  height: var(--sprite-size, 112px);
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  background-size: calc(var(--sprite-size, 112px) * var(--sprite-frames, 4)) var(--sprite-size, 112px);
+  animation: sprite-sheet-step var(--sprite-dur, 1s) steps(var(--sprite-frames, 4)) infinite;
+}
+.sprite-cameo.is-once .sprite-cameo-actor {
+  animation-iteration-count: 1;
+  animation-fill-mode: forwards;
+}
+
+@keyframes sprite-sheet-step {
+  from { background-position-x: 0; }
+  to { background-position-x: calc(var(--sprite-size, 112px) * var(--sprite-frames, 4) * -1); }
+}
+@keyframes sprite-walk-across {
+  0%   { transform: translateX(calc(var(--sprite-size, 112px) * -0.4)); opacity: 0; }
+  10%  { opacity: 1; }
+  90%  { opacity: 1; }
+  100% { transform: translateX(220px); opacity: 0.95; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sprite-cameo-actor,
+  .sprite-cameo.is-walk .sprite-cameo-track {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}
+
+.dossier-cameo-strip {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--rule);
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  overflow: hidden;
+}
+.dossier-cameo-cap {
+  font-size: .7rem;
+  letter-spacing: .12em;
+  color: var(--muted);
+  white-space: nowrap;
+  padding-bottom: 6px;
+}
+
+.gal-sprite-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 1px 6px;
+  background: var(--paper-card);
+  border: 1px solid var(--ink);
+  color: var(--vermilion);
+  font-size: .58rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  line-height: 1.4;
+}
+
+.detail-cameo {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.detail-cameo-stage {
+  flex: 0 0 auto;
+  padding: 4px;
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  cursor: pointer;
+  line-height: 0;
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+.detail-cameo-stage:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.detail-cameo-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: .76rem;
+  color: var(--muted);
+  letter-spacing: .06em;
+}
+
+/* ── 收藏馆分级 & 红幕拉开演出（包豪斯档案风） ─────────────────────────── */
+.sprite-cameo.is-paused .sprite-cameo-actor,
+.sprite-cameo.is-paused .sprite-cameo-track {
+  animation-play-state: paused !important;
+}
+
+.gallery-tier-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.tier-chip.tier-iconic.on {
+  background: #8f1616;
+  border-color: #8f1616;
+  color: #f7f3eb;
+}
+.tier-chip.tier-featured.on {
+  background: #141210;
+  border-color: #141210;
+  color: #f2d492;
+}
+.tier-chip.tier-archive.on {
+  background: #5b544c;
+  border-color: #5b544c;
+  color: #f7f3eb;
+}
+
+.gal-card {
+  position: relative;
+}
+.gal-card.tier-iconic:not(.locked) {
+  box-shadow: inset 0 0 0 1px rgba(143, 22, 22, 0.35);
+}
+.gal-card.tier-iconic:not(.locked)::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: #8f1616;
+  pointer-events: none;
+}
+.gal-card.tier-featured:not(.locked)::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: #9c7a36;
+  pointer-events: none;
+}
+
+.gal-tier-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  padding: 1px 6px;
+  font-size: .56rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  line-height: 1.45;
+  border: 1px solid var(--ink);
+  background: var(--paper-card);
+  color: var(--ink);
+}
+.gal-tier-badge.tier-iconic {
+  background: #8f1616;
+  border-color: #4f0b0b;
+  color: #f7f3eb;
+}
+.gal-tier-badge.tier-featured {
+  background: #efe6cf;
+  border-color: #8b6d2e;
+  color: #5c4514;
+}
+.gal-tier-badge.tier-archive {
+  background: var(--paper);
+  border-color: rgba(20, 18, 16, 0.35);
+  color: var(--muted);
+}
+
+.gal-sprite-badge {
+  z-index: 2;
+}
+
+.detail-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.gal-tier-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: .64rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+  border: 1px solid var(--ink);
+}
+.gal-tier-pill.tier-iconic {
+  background: #8f1616;
+  border-color: #4f0b0b;
+  color: #f7f3eb;
+}
+.gal-tier-pill.tier-featured {
+  background: #efe6cf;
+  border-color: #8b6d2e;
+  color: #5c4514;
+}
+.gal-tier-pill.tier-archive {
+  background: var(--paper);
+  border-color: rgba(20, 18, 16, 0.35);
+  color: var(--muted);
+}
+.detail-level-hint {
+  font-size: .68rem;
+  letter-spacing: .08em;
+  color: var(--muted);
+}
+
+/* 红幕舞台（Twin Peaks Red Room Curtain Reveal） */
+.red-curtain-stage {
+  position: relative;
+  width: 132px;
+  height: 132px;
+  padding: 6px;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(20, 18, 16, 0.04) 0px,
+      rgba(20, 18, 16, 0.04) 10px,
+      rgba(255, 255, 255, 0.0) 10px,
+      rgba(255, 255, 255, 0.0) 20px
+    ),
+    var(--paper);
+  border: 1px solid var(--ink);
+}
+.red-curtain-valance {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 12px;
+  z-index: 4;
+  background: linear-gradient(180deg, #4b0808 0%, #7d1111 72%, #3a0606 100%);
+  border-bottom: 1px solid rgba(20, 18, 16, 0.45);
+  pointer-events: none;
+}
+.red-curtain-panel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 52%;
+  z-index: 3;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      #590909 0px,
+      #8e1616 7px,
+      #b22222 12px,
+      #7c1010 18px,
+      #4a0707 24px
+    );
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.42);
+  transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.red-curtain-panel.is-left {
+  left: 0;
+  border-right: 1px solid rgba(35, 4, 4, 0.55);
+  transform: translateX(0);
+}
+.red-curtain-panel.is-right {
+  right: 0;
+  border-left: 1px solid rgba(35, 4, 4, 0.55);
+  transform: translateX(0);
+}
+.red-curtain-stage.is-open .red-curtain-panel.is-left {
+  transform: translateX(-88%);
+}
+.red-curtain-stage.is-open .red-curtain-panel.is-right {
+  transform: translateX(88%);
+}
+.red-curtain-cue {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  transform: translate(-50%, -50%);
+  padding: 4px 10px;
+  background: var(--paper-card);
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+  white-space: nowrap;
+  box-shadow: 2px 2px 0 rgba(20, 18, 16, 0.8);
+  pointer-events: none;
+}
+.detail-cameo-eyebrow {
+  font-size: .64rem;
+  font-weight: 700;
+  letter-spacing: .14em;
+  color: #8f1616;
+  text-transform: uppercase;
+}
+.detail-cameo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.detail-cameo-upcoming {
+  border-style: dashed;
+  opacity: 0.9;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .red-curtain-panel {
+    transition: none;
+  }
+}
+
+/* ── 梦境票经济系统 & 兑换引导（包豪斯克制风格） ─────────────────────────── */
+.ticket-mark {
+  color: #8f1616;
+  font-size: 0.9em;
+  line-height: 1;
+}
+.title-ticket-pill {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  background: var(--paper-card);
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 var(--ink);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.title-ticket-pill:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.ticket-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  margin-right: 10px;
+  background: var(--paper-card);
+  border: 1px solid var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.menu-gal-btn {
+  position: relative;
+}
+.menu-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #c41e1e;
+  box-shadow: 0 0 0 1.5px var(--paper-card);
+  pointer-events: none;
+}
+
+.login-ticket-toast {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: var(--paper-card);
+  border: 1.5px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.login-ticket-toast em {
+  font-style: normal;
+  font-weight: 500;
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+.gal-sprite-badge.is-locked {
+  color: var(--ink);
+  background: #efe6cf;
+  border-color: #8b6d2e;
+}
+.red-curtain-cue.is-lock {
+  background: #efe6cf;
+  border-color: #4f0b0b;
+  color: #4f0b0b;
+}
+.ticket-shortfall {
+  font-size: 0.72rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.dossier-reveal-locked-cameo {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--rule);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.settle-ticket-box {
+  margin: 12px auto 10px;
+  max-width: 340px;
+  padding: 10px 14px;
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  text-align: left;
+}
+.settle-ticket-gain {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9rem;
+  color: var(--ink);
+}
+.settle-ticket-bal {
+  margin-left: auto;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.settle-ticket-goal {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.settle-ticket-bar {
+  width: 100%;
+  height: 4px;
+  background: rgba(20, 18, 16, 0.14);
+  overflow: hidden;
+}
+.settle-ticket-bar i {
+  display: block;
+  height: 100%;
+  background: #8f1616;
+  transition: width 0.35s ease;
+}
+
+.game-won-cameo {
+  margin: 8px auto 4px;
+  padding: 6px 10px 2px;
+  border-top: 1px dashed var(--rule);
+  border-bottom: 1px dashed var(--rule);
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+}
+
+/* ── 极简免责声明、语言切换 & Netlify 流量后台 ───────────────────────── */
+.title-disclaimer {
+  margin: 14px auto 2px;
+  max-width: 560px;
+  font-size: 0.62rem;
+  line-height: 1.5;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  opacity: 0.68;
+  text-align: center;
+}
+
+.lang-toggle {
+  display: inline-flex;
+  gap: 6px;
+}
+.lang-toggle .btn.on {
+  background: var(--ink);
+  color: var(--paper-card);
+  border-color: var(--ink);
+}
+
+.admin-body {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 20px 18px 48px;
+}
+.admin-login {
+  max-width: 420px;
+  margin: 40px auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.admin-login input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.admin-err {
+  margin: 4px 0 0;
+  color: #8f1616;
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+.admin-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.admin-range,
+.admin-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.admin-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.admin-kpi {
+  padding: 12px 14px;
+  background: var(--paper-card);
+  border: 1px solid var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.admin-kpi span {
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.admin-kpi b {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.35rem;
+  color: var(--ink);
+}
+.admin-kpi small {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.admin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.admin-table-card {
+  padding: 14px;
+}
+.admin-table-card h4 {
+  margin: 0 0 10px;
+  font-size: 0.74rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.admin-table th,
+.admin-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+}
+.admin-table th:last-child,
+.admin-table td:last-child {
+  text-align: right;
+}
+.admin-empty {
+  text-align: center !important;
+  color: var(--muted);
+}
