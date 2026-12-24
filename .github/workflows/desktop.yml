@@ -63,13 +63,15 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: .
-          tagName: v__VERSION__
-          releaseName: 红房间连连看 v__VERSION__
+          tagName: ${{ github.event_name == 'push' && github.ref_name || 'v__VERSION__' }}
+          releaseName: 红房间连连看 ${{ github.event_name == 'push' && github.ref_name || 'v__VERSION__' }}
           releaseBody: |
-            桌面端安装包（完全离线运行）。
+            预发行版 / 多平台离线安装包。
 
-            macOS 用户请按芯片选择 Apple Silicon（aarch64）或 Intel（x86_64）`.dmg`。本版本未签名，首次打开方法见 README。
+            - **桌面端（完全离线运行）**：Windows、macOS（请按芯片选择 Apple Silicon `aarch64` 或 Intel `x86_64` 的 `.dmg`）、Linux。桌面包未签名，首次打开方法见 README。
+            - **Android**：`*-android-debug.apk`（调试签名，可直接侧载安装）。
+            - **iOS**：`*-ios-unsigned.ipa`（未签名，请通过 AltStore / SideStore 等自签工具使用个人 Apple ID 安装，7 天有效期需续签）。
           releaseDraft: ${{ github.event_name == 'workflow_dispatch' }}
-          prerelease: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
           assetNamePattern: '[name]_[version]_[arch][ext]'
           args: ${{ matrix.args }}

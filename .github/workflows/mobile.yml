@@ -1,9 +1,11 @@
 name: 移动端构建
 
-# 手动运行（workflow_dispatch）或修改了前端 / Tauri 代码的 Pull Request 时运行。
-# - Android：在 Linux 上构建调试版 APK（不签名，使用 Android 调试证书，可直接侧载安装）。
-# - iOS：在 macOS 上编译模拟器版本（不签名）。真机安装需要你本人的 Apple ID，在自己的 Mac 上通过 Xcode 完成，见 README。
+# 推送 v* 标签时，构建并附加 Android 调试 APK 与 iOS 未签名 IPA（供 AltStore / SideStore 自签安装）到对应 Release。
+# 手动运行（workflow_dispatch）或修改了前端 / Tauri 代码的 Pull Request 时也会运行。
 on:
+  push:
+    tags:
+      - "v*"
   workflow_dispatch:
   pull_request:
     paths:
@@ -75,6 +77,8 @@ jobs:
   android:
     name: Android 调试 APK
     runs-on: ubuntu-22.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -115,21 +119,40 @@ jobs:
       - name: 构建调试 APK
         run: npx tauri android build --debug --apk
 
-      - name: 找到 APK
+      - name: 找到并重命名 APK
         id: apk
         run: |
           apk=$(find src-tauri/gen/android -name "*.apk" -path "*debug*" | head -n 1)
-          echo "path=$apk" >> "$GITHUB_OUTPUT"
-          echo "$apk"
+          if [ -z "$apk" ]; then echo "未找到 debug APK"; exit 1; fi
+          VER="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF" != refs/tags/v* ]]; then VER="0.1.0-dev"; fi
+          OUT="red-room-link_${VER}_android-debug.apk"
+          cp "$apk" "$OUT"
+          echo "path=$OUT" >> "$GITHUB_OUTPUT"
+          echo "$OUT"
 
       - uses: actions/upload-artifact@v4
         with:
           name: red-room-link-debug-apk
           path: ${{ steps.apk.outputs.path }}
 
+      - name: 上传 Android APK 到 GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: 红房间连连看 ${{ github.ref_name }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: ${{ steps.apk.outputs.path }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   ios:
-    name: iOS 模拟器编译检查
+    name: iOS 未签名 IPA（AltStore / SideStore）
     runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -161,16 +184,50 @@ jobs:
           find src-tauri/gen/apple -maxdepth 3 | head -200 > ios-diag/tree.txt || true
           while IFS= read -r line; do echo "::notice::tree: $line"; done < ios-diag/tree.txt | head -40
 
-      - name: 编译到 iOS 模拟器（不签名）
+      - name: 构建 iOS 真机未签名应用并打包为 IPA
+        id: ipa
         run: |
-          # Xcode 的 "Build Rust Code" 构建阶段需要 tauri ios build 在运行（读取 cli-options-server.json），
-          # 因此必须通过 tauri 命令驱动构建，而不能直接调用 xcodebuild。
-          set +e
-          npx tauri ios build --debug --target aarch64-sim > ios-diag/tauri-build.log 2>&1
-          rc=$?
-          grep -E "error|Error|fatal|failed|FAILED" ios-diag/tauri-build.log | head -25 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
-          tail -12 ios-diag/tauri-build.log | while IFS= read -r line; do echo "::notice::tail: ${line:0:900}"; done
-          exit $rc
+          set -o pipefail
+          npx tauri ios build --target aarch64 --ci --no-sign --archive-only 2>&1 | tee ios-diag/tauri-build.log
+
+          APP_PATH=$(find src-tauri/gen/apple/build -type d -name "*.app" -path "*xcarchive/Products/Applications/*" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            APP_PATH=$(find src-tauri/gen/apple/build -type d -name "*.app" ! -path "*iphonesimulator*" | head -n 1)
+          fi
+          if [ -z "$APP_PATH" ]; then
+            echo "::error::未找到真机 .app 产物"
+            find src-tauri/gen/apple/build -maxdepth 5 || true
+            exit 1
+          fi
+          echo "Found app: $APP_PATH"
+
+          VER="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF" != refs/tags/v* ]]; then VER="0.1.0-dev"; fi
+          OUT="red-room-link_${VER}_ios-unsigned.ipa"
+
+          rm -rf ipa-staging
+          mkdir -p ipa-staging/Payload
+          cp -R "$APP_PATH" ipa-staging/Payload/
+          (cd ipa-staging && zip -r -y "../$OUT" Payload)
+          ls -lh "$OUT"
+          echo "path=$OUT" >> "$GITHUB_OUTPUT"
+
+      - name: 上传未签名 IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: red-room-link-ios-unsigned-ipa
+          path: ${{ steps.ipa.outputs.path }}
+
+      - name: 上传 iOS 未签名 IPA 到 GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: 红房间连连看 ${{ github.ref_name }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: ${{ steps.ipa.outputs.path }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: 上传排查日志
         if: always()
