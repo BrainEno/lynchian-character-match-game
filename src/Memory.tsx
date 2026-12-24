@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CHARACTERS, CHAR_MAP } from './data/characters';
 import { Portrait } from './art/Sprite';
 import { audio } from './audio';
-import { applyMemoryResult, applyMemoryStart, markDailyMemory } from './progress';
+import { applyMemoryResult, applyMemoryStart, dailyMemoryDoneOn, markDailyMemory } from './progress';
 import { seededRand } from './rng';
 import type { Save } from './storage';
-import { addRecent } from './storage';
+import { addCredits, addRecent } from './storage';
+import { calcModeReward } from './data/economy';
 import { dateKey } from './daily';
 import { ShareCard } from './ShareCard';
 import { dailyResultShareText } from './dailyShare';
@@ -228,6 +229,9 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
         phaseRef.current = 'won';
         audio.win();
         onProfile((p) => {
+          const today = dailyKey ?? dateKey();
+          const alreadyDoneDaily = isDaily && dailyMemoryDoneOn(p.progress.daily, today);
+          const reward = calcModeReward({ isNewBest: false, isDaily, alreadyDoneDaily });
           const next = applyMemoryResult(p.progress, {
             size: size.id,
             won: true,
@@ -237,7 +241,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
           });
           const progress = isDaily && dailyKey ? { ...next, daily: markDailyMemory(next.daily, dailyKey) } : next;
           return addRecent(
-            { ...p, progress },
+            addCredits({ ...p, progress }, reward),
             {
               kind: 'memory',
               title: `${isDaily ? '每日翻牌' : '红房间翻牌'} · ${size.sub}`,
@@ -245,7 +249,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
               score: Math.max(0, 1000 - nextMoves * 10),
               stars,
               lines: [`${size.pairs} 对全部配对`, `${nextMoves} 步 · ${fmt(seconds)}`],
-              date: dailyKey ?? dateKey(),
+              date: today,
             },
           );
         });

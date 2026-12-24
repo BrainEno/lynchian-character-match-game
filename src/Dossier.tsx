@@ -1,13 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CHAR_MAP } from './data/characters';
 import { Portrait } from './art/Sprite';
+import { SpriteCameo } from './art/SpriteCameo';
+import { SPRITE_MAP, hasSprite } from './data/sprites';
+import {
+  TICKET_SYMBOL,
+  calcModeReward,
+  getSpriteCost,
+  isSpriteUnlocked,
+  nextRedeemTarget,
+} from './data/economy';
 import { audio } from './audio';
-import { applyDossierResult, markDailyDossier } from './progress';
+import { applyDossierResult, dailyDossierDoneOn, markDailyDossier } from './progress';
 import { dateKey } from './daily';
 import { hashSeed, seededRand } from './rng';
 import { buildRound, shouldFinishRound, type ClueKind, type Round } from './dossier/logic';
 import type { Save } from './storage';
-import { addRecent } from './storage';
+import { addCredits, addRecent } from './storage';
 import { ShareCard } from './ShareCard';
 import { dailyResultShareText } from './dailyShare';
 
@@ -101,6 +110,7 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
   /** 马拉松模式：三次失误收工；一桩命案由整局时钟负责 */
   const [lives, setLives] = useState(3);
   const [sharing, setSharing] = useState(false);
+  const [earnedCredits, setEarnedCredits] = useState(0);
   const timers = useRef<number[]>([]);
   const lockRef = useRef(false);
   const pendingAdvanceRef = useRef<(() => void) | null>(null);
@@ -257,7 +267,9 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
       buzz(50);
     }
     onProfile((p) => ({ ...p, seen: { ...p.seen, [round.answer]: (p.seen[round.answer] ?? 0) + 1 } }));
-    scheduleAdvance(ok, !ok, ok ? 2400 : 3200);
+    const showCameo = ok && hasSprite(round.answer) && isSpriteUnlocked(round.answer, profile.unlockedSprites);
+    const dwellMs = ok ? (showCameo ? 4200 : 2800) : 3200;
+    scheduleAdvance(ok, !ok, dwellMs);
   };
 
   const spendHint = () => {
@@ -273,22 +285,27 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
   useEffect(() => {
     if (phase !== 'done' || savedRef.current) return;
     savedRef.current = true;
+    const today = dailyKey ?? dateKey();
     onProfile((p) => {
+      const isNewBest = score > (p.progress.dossier?.bestScore ?? 0);
+      const alreadyDoneDaily = dailyDossierDoneOn(p.progress.daily, today);
+      const reward = calcModeReward({ isNewBest, isDaily, alreadyDoneDaily });
+      setEarnedCredits(reward);
       const progress = applyDossierResult(p.progress, { won, score, streak: bestStreak, rounds: index, correct });
-      const daily = won && isDaily ? markDailyDossier(progress.daily, dailyKey ?? dateKey()) : progress.daily;
+      const daily = won && isDaily ? markDailyDossier(progress.daily, today) : progress.daily;
       return addRecent(
-        { ...p, progress: { ...progress, daily } },
+        addCredits({ ...p, progress: { ...progress, daily } }, reward),
         {
           kind: 'dossier',
           title: `${isDaily ? '每日案卷' : mode.label} · ${correct} / ${Math.min(index, Number.isFinite(limit) ? limit : index)}`,
           sub: 'DOSSIER · 一桩命案',
           score,
           lines: [`答对 ${correct} 题 · 最佳连击 ×${bestStreak}`, won ? '已结案' : '悬案未破'],
-          date: dailyKey ?? dateKey(),
+          date: today,
         },
       );
     });
-  }, [phase, correct, limit, score, bestStreak, index, onProfile, won, isDaily, dailyKey]);
+  }, [phase, correct, limit, score, bestStreak, index, onProfile, won, isDaily, dailyKey, mode.label]);
 
   const cards = useMemo(() => (round ? round.clues.map((id) => CHAR_MAP[id]).filter(Boolean) : []), [round]);
   const stats = profile.progress.dossier;
@@ -405,15 +422,35 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
             })}
           </div>
           {reveal && CHAR_MAP[round.answer] && (
-            <div className={"dossier-reveal" + (reveal.ok ? " ok" : " bad")}>
-              <div className="dossier-reveal-head">
-                <strong>{CHAR_MAP[round.answer].zh}</strong>
-                <span className="dossier-reveal-work">{CHAR_MAP[round.answer].work}</span>
-                <button className="btn sm primary" onClick={skipReveal}>
-                  下一轮 →
-                </button>
+            <div className={'dossier-reveal' + (reveal.ok ? ' ok' : ' bad') + (reveal.ok && hasSprite(round.answer) ? ' has-cameo' : '')}>
+              <div className="dossier-reveal-body">
+                <div className="dossier-reveal-head">
+                  <strong>{CHAR_MAP[round.answer].zh}</strong>
+                  <span className="dossier-reveal-work">{CHAR_MAP[round.answer].work}</span>
+                  <button className="btn sm primary" onClick={skipReveal}>
+                    下一轮 →
+                  </button>
+                </div>
+                <p className="dossier-reveal-line">“{CHAR_MAP[round.answer].line}”</p>
+                {reveal.ok && hasSprite(round.answer) && (
+                  isSpriteUnlocked(round.answer, profile.unlockedSprites) ? (
+                    <div className="dossier-cameo-strip" aria-label={`${CHAR_MAP[round.answer].zh} ${SPRITE_MAP[round.answer].caption}`}>
+                      <SpriteCameo
+                        id={round.answer}
+                        variant={SPRITE_MAP[round.answer].motion}
+                        size={92}
+                        playKey={index}
+                        loop
+                      />
+                      <span className="dossier-cameo-cap">{SPRITE_MAP[round.answer].caption}</span>
+                    </div>
+                  ) : (
+                    <div className="dossier-reveal-locked-cameo">
+                      已解锁档案 · 收藏馆 {TICKET_SYMBOL} {getSpriteCost(round.answer)} 可兑换专属红幕演出
+                    </div>
+                  )
+                )}
               </div>
-              <p className="dossier-reveal-line">“{CHAR_MAP[round.answer].line}”</p>
             </div>
           )}
           <div className="dossier-actions">
@@ -433,6 +470,30 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
           <p>
             答对 {correct} / {Math.min(index, Number.isFinite(limit) ? limit : index)} · 最佳连击 ×{bestStreak}
           </p>
+          {earnedCredits > 0 && (() => {
+            const target = nextRedeemTarget(profile.credits, profile.seen, profile.unlockedSprites);
+            return (
+              <div className="settle-ticket-box">
+                <div className="settle-ticket-gain">
+                  <span className="ticket-mark">{TICKET_SYMBOL}</span>
+                  <b>+{earnedCredits}</b>
+                  <span className="settle-ticket-bal">当前 {profile.credits}</span>
+                </div>
+                {target && (
+                  <div className="settle-ticket-goal">
+                    <div className="settle-ticket-bar">
+                      <i style={{ width: `${Math.round(target.progress * 100)}%` }} />
+                    </div>
+                    <span>
+                      {target.missing === 0
+                        ? `可前往收藏馆兑换「${target.zh}」红幕演出`
+                        : `距离兑换「${target.zh}」红幕演出还差 ${TICKET_SYMBOL} ${target.missing}`}
+                    </span>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
           <div className="row">
             <button className="btn" onClick={() => setSharing(true)}>
               分享战绩

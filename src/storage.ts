@@ -1,10 +1,13 @@
 import { CHAR_MAP } from './data/characters';
+import { calcLoginReward } from './data/economy';
 import { LEVELS } from './levels';
 import { countTiles, type Bank, type Cell, type Grid, type Run, type Tile } from './game';
 import { emptyProgress, normalizeProgress, type Progress } from './progress';
 import { TRACKS } from './audio';
 
 export interface Settings {
+  /** 界面语言：zh（中文）/ en（English） */
+  lang?: 'zh' | 'en';
   cardSize: number;
   auto: boolean;
   music: boolean;
@@ -54,6 +57,14 @@ export interface Save {
   recent: RecentRun[];
   /** 关于页记录：是否看过玩法说明 */
   tutorialSeen?: string[];
+  /** 梦境票余额（用于兑换典藏角色红幕动态演出） */
+  credits: number;
+  /** 已兑换动态雪碧图的角色 ID 列表（一处兑换，全模式播放） */
+  unlockedSprites: string[];
+  /** 上次每日登录签到日期（YYYY-MM-DD） */
+  lastLoginDate: string;
+  /** 连续登录天数 */
+  loginStreak: number;
 }
 
 // 键名保持 v1 不变，避免已有玩家的存档丢失；结构版本由 Save.v 区分
@@ -67,11 +78,15 @@ export const defaultSave = (): Save => ({
   best: {},
   seen: {},
   plays: 0,
-  settings: { cardSize: 64, auto: true, music: true, musicVol: 0.6, sfxVol: 0.7, track: 0, fxScanlines: false, safeArea: true, reduceMotion: false },
+  settings: { lang: 'zh', cardSize: 64, auto: true, music: true, musicVol: 0.6, sfxVol: 0.7, track: 0, fxScanlines: false, safeArea: true, reduceMotion: false },
   bank: { hints: 0, shuffles: 0, coffee: 0 },
   progress: emptyProgress(),
   recent: [],
   tutorialSeen: [],
+  credits: 0,
+  unlockedSprites: [],
+  lastLoginDate: '',
+  loginStreak: 0,
 });
 
 const int = (x: unknown, fallback = 0, min = 0, max = Number.MAX_SAFE_INTEGER): number => {
@@ -121,6 +136,7 @@ function sanitizeSettings(base: Settings, raw: unknown): Settings {
   const d = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Partial<Settings>;
   const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
   return {
+    lang: d.lang === 'en' ? 'en' : 'zh',
     cardSize: int(d.cardSize, base.cardSize, 24, 110),
     auto: bool(d.auto, base.auto),
     music: bool(d.music, base.music),
@@ -167,6 +183,53 @@ export function normalizeSave(input: unknown): Save {
     progress: normalizeProgress(d.progress, { stars, best }),
     recent: normalizeRecent(d.recent),
     tutorialSeen: Array.isArray(d.tutorialSeen) ? d.tutorialSeen.filter((x) => typeof x === 'string').slice(0, 20) : [],
+    credits: int(d.credits, 0, 0, 999999),
+    unlockedSprites: Array.isArray(d.unlockedSprites)
+      ? Array.from(new Set(d.unlockedSprites.filter((x): x is string => typeof x === 'string' && x.length > 0)))
+      : [],
+    lastLoginDate: typeof d.lastLoginDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.lastLoginDate) ? d.lastLoginDate : '',
+    loginStreak: int(d.loginStreak, 0, 0, 9999),
+  };
+}
+
+/** 增加梦境票 */
+export function addCredits(s: Save, amount: number): Save {
+  if (!Number.isFinite(amount) || amount <= 0) return s;
+  return { ...s, credits: Math.min(999999, Math.max(0, Math.floor(s.credits + amount))) };
+}
+
+/** 用梦境票兑换某角色的专属动态雪碧图（幂等） */
+export function redeemSprite(s: Save, id: string, cost: number): Save {
+  if (s.unlockedSprites.includes(id)) return s;
+  if (cost < 0 || s.credits < cost) return s;
+  return {
+    ...s,
+    credits: s.credits - cost,
+    unlockedSprites: [...s.unlockedSprites, id],
+  };
+}
+
+function isPrevDay(prev: string, today: string): boolean {
+  if (!prev || !/^\d{4}-\d{2}-\d{2}$/.test(prev) || !/^\d{4}-\d{2}-\d{2}$/.test(today)) return false;
+  const a = new Date(`${prev}T00:00:00Z`).getTime();
+  const b = new Date(`${today}T00:00:00Z`).getTime();
+  return Math.round((b - a) / 86400000) === 1;
+}
+
+/** 每日登录签到发放梦境票（同一天幂等，返回 null 表示今日已领） */
+export function claimDailyLogin(s: Save, today: string): { save: Save; reward: number; streak: number } | null {
+  if (s.lastLoginDate === today) return null;
+  const streak = isPrevDay(s.lastLoginDate, today) ? s.loginStreak + 1 : 1;
+  const reward = calcLoginReward(streak);
+  return {
+    save: {
+      ...s,
+      credits: Math.min(999999, s.credits + reward),
+      lastLoginDate: today,
+      loginStreak: streak,
+    },
+    reward,
+    streak,
   };
 }
 

@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CHARACTERS, UNI, type Character } from './data/characters';
 import { Portrait } from './art/Sprite';
 import { audio } from './audio';
-import { applyQuizResult, markDailyQuiz, quizBest, quizBestStreak } from './progress';
-import { addRecent } from './storage';
+import { applyQuizResult, dailyQuizDoneOn, markDailyQuiz, quizBest, quizBestStreak } from './progress';
+import { addCredits, addRecent } from './storage';
+import { calcModeReward } from './data/economy';
 import { dateKey } from './daily';
 import { ShareCard } from './ShareCard';
 import { seededRand } from './rng';
@@ -194,6 +195,10 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     clearTimers();
     setPhase('result');
     onProfile((p) => {
+      const today = dailyKey ?? dateKey();
+      const isNewBest = finalScore > quizBest(p.progress.quiz);
+      const alreadyDoneDaily = isDaily && dailyQuizDoneOn(p.progress.daily, today);
+      const reward = calcModeReward({ isNewBest, isDaily, alreadyDoneDaily });
       const progress = (() => {
         const next = applyQuizResult(p.progress, {
           score: finalScore,
@@ -210,14 +215,14 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
       })();
       const modeLabel = isDaily ? '每日指认' : MODE_MAP[modeRef.current.id]?.label ?? '档案指认';
       return addRecent(
-        { ...p, progress },
+        addCredits({ ...p, progress }, reward),
         {
           kind: 'quiz',
           title: `${modeLabel} · ${correct} / ${rounds} 题`,
           sub: `KIND OF FILE · ${isDaily ? 'DAILY' : modeRef.current.id.toUpperCase()}`,
           score: finalScore,
           lines: [`答对 ${correct} / ${rounds}`, `最长连对 ×${finalBestStreak}`],
-          date: dailyKey ?? dateKey(),
+          date: today,
         },
       );
     });

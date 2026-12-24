@@ -7,13 +7,17 @@ import { CaseBoard } from './CaseBoard';
 import { Journal } from './Journal';
 import { HowTo } from './HowTo';
 import { Dossier } from './Dossier';
+import { AdminAnalytics } from './AdminAnalytics';
 import { SpriteSheet } from './art/Sprite';
 import { audio } from './audio';
+import { sendPageview } from './analytics';
+import { getLang, t } from './i18n';
 import { dailyBoard, dailyDossierSeed, dailyMemoryPlan, dailyQuizPlan, dateKey, type DailyMemorySizeId } from './daily';
-import { loadRun, loadSave, resetAll, writeRun, writeSave, defaultSave, type Save } from './storage';
+import { loadRun, loadSave, resetAll, writeRun, writeSave, defaultSave, claimDailyLogin, type Save } from './storage';
+import { TICKET_SYMBOL } from './data/economy';
 import type { Grid, Run } from './game';
 
-type Screen = 'title' | 'levels' | 'game' | 'gallery' | 'quiz' | 'memory' | 'dossier' | 'case' | 'journal';
+type Screen = 'title' | 'levels' | 'game' | 'gallery' | 'quiz' | 'memory' | 'dossier' | 'case' | 'journal' | 'admin';
 
 function makeGrain() {
   const c = document.createElement('canvas');
@@ -32,7 +36,15 @@ function makeGrain() {
 
 export default function App() {
   const [profile, setProfile] = useState<Save>(() => loadSave());
-  const [screen, setScreen] = useState<Screen>('title');
+  const [screen, setScreen] = useState<Screen>(() => {
+    if (typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('admin') === '1' || window.location.hash === '#/admin') return 'admin';
+    }
+    return 'title';
+  });
+  const lang = getLang(profile.settings.lang);
+  const tr = t(lang);
   const [levelId, setLevelId] = useState(1);
   const [resume, setResume] = useState<Run | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -48,9 +60,37 @@ export default function App() {
   const [dossierDailySeed, setDossierDailySeed] = useState<number | undefined>(undefined);
   /** 首次进入：弹一次玩法说明（存进存档，之后不再打扰） */
   const [firstRun, setFirstRun] = useState(() => !(loadSave().tutorialSeen ?? []).includes('howto'));
+  const [loginToast, setLoginToast] = useState<{ reward: number; streak: number } | null>(null);
   const grain = useMemo(() => makeGrain(), []);
 
   const onProfile = useCallback((f: (p: Save) => Save) => setProfile((p) => f(p)), []);
+
+  // 每日首次打开自动签到发放梦境票
+  useEffect(() => {
+    const today = dateKey();
+    setProfile((p) => {
+      const res = claimDailyLogin(p, today);
+      if (!res) return p;
+      setLoginToast({ reward: res.reward, streak: res.streak });
+      return res.save;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!loginToast) return;
+    const t = window.setTimeout(() => setLoginToast(null), 4600);
+    return () => clearTimeout(t);
+  }, [loginToast]);
+
+  // 同步文档 lang 与第一方浏览统计（admin 页面不上报）
+  useEffect(() => {
+    document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+  }, [lang]);
+
+  useEffect(() => {
+    if (screen === 'admin') return;
+    sendPageview(screen === 'title' ? '/' : `/${screen}`, lang);
+  }, [screen, lang]);
 
   // 自动存档
   useEffect(() => {
@@ -202,7 +242,7 @@ export default function App() {
         />
       )}
       {screen === 'levels' && <LevelSelect profile={profile} onBack={() => setScreen('title')} onPlay={(id) => startLevel(id)} />}
-      {screen === 'gallery' && <Gallery profile={profile} onBack={() => setScreen('title')} />}
+      {screen === 'gallery' && <Gallery profile={profile} onProfile={onProfile} onBack={() => setScreen('title')} />}
       {screen === 'quiz' && (
         <Quiz
           key={`quiz-${quizDailyKey ?? 'free'}-${attempt}`}
@@ -235,6 +275,7 @@ export default function App() {
         />
       )}
       {screen === 'case' && <CaseBoard profile={profile} onBack={() => setScreen('title')} />}
+      {screen === 'admin' && <AdminAnalytics lang={lang} onBack={() => setScreen('title')} />}
       {screen === 'journal' && (
         <Journal
           profile={profile}
@@ -269,6 +310,13 @@ export default function App() {
           dailyKey={dailyKey ?? undefined}
           dailyGrid={dailyGrid}
         />
+      )}
+      {loginToast && (
+        <button type="button" className="login-ticket-toast" onClick={() => setLoginToast(null)} role="status">
+          <span className="ticket-mark">{TICKET_SYMBOL}</span>
+          <span>{tr.dailySignIn(loginToast.reward)}</span>
+          <em>{tr.loginStreak(loginToast.streak)}</em>
+        </button>
       )}
       <div className="app-bg" aria-hidden="true" />
       {fxOn && !reduce && <div className="fx-grain" style={{ backgroundImage: 'var(--grain)' }} />}
