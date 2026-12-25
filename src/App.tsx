@@ -5,9 +5,9 @@ import { Quiz } from './Quiz';
 import { Memory } from './Memory';
 import { CaseBoard } from './CaseBoard';
 import { Journal } from './Journal';
-import { HowTo } from './HowTo';
 import { Dossier } from './Dossier';
 import { AdminAnalytics } from './AdminAnalytics';
+import { SplashIntro } from './SplashIntro';
 import { SpriteSheet } from './art/Sprite';
 import { audio } from './audio';
 import { sendPageview } from './analytics';
@@ -58,8 +58,14 @@ export default function App() {
   const [memoryDailySizeId, setMemoryDailySizeId] = useState<DailyMemorySizeId | undefined>(undefined);
   const [dossierDailyKey, setDossierDailyKey] = useState<string | null>(null);
   const [dossierDailySeed, setDossierDailySeed] = useState<number | undefined>(undefined);
-  /** 首次进入：弹一次玩法说明（存进存档，之后不再打扰） */
-  const [firstRun, setFirstRun] = useState(() => !(loadSave().tutorialSeen ?? []).includes('howto'));
+  /** 每次打开页面先播放一次红房间开场动画（跳过 admin 页面） */
+  const [showSplash, setShowSplash] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('admin') === '1' || window.location.hash === '#/admin') return false;
+    }
+    return true;
+  });
   const [loginToast, setLoginToast] = useState<{ reward: number; streak: number } | null>(null);
   const grain = useMemo(() => makeGrain(), []);
 
@@ -119,6 +125,19 @@ export default function App() {
       window.removeEventListener('pointerdown', h);
       window.removeEventListener('keydown', h);
     };
+  }, []);
+
+  // 菜单与常规 UI 按钮统一点击音效（跳过连连看卡片，避免与 audio.select() 重复）
+  useEffect(() => {
+    const onUiClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      const btn = target?.closest('button, [role="button"]') as HTMLButtonElement | null;
+      if (!btn || btn.disabled) return;
+      if (btn.classList.contains('tile') || btn.classList.contains('splash-intro')) return;
+      audio.uiClick();
+    };
+    document.addEventListener('click', onUiClick, true);
+    return () => document.removeEventListener('click', onUiClick, true);
   }, []);
 
   const s = profile.settings;
@@ -288,14 +307,8 @@ export default function App() {
           }}
         />
       )}
-      {firstRun && screen === 'title' && (
-        <HowTo
-          initial="link"
-          onClose={() => {
-            setFirstRun(false);
-            onProfile((p) => ({ ...p, tutorialSeen: Array.from(new Set([...(p.tutorialSeen ?? []), 'howto'])) }));
-          }}
-        />
+      {showSplash && screen !== 'admin' && (
+        <SplashIntro lang={lang} reduceMotion={reduce} onDone={() => setShowSplash(false)} />
       )}
       {screen === 'game' && (
         <Game
@@ -311,7 +324,7 @@ export default function App() {
           dailyGrid={dailyGrid}
         />
       )}
-      {loginToast && (
+      {loginToast && !showSplash && (
         <button type="button" className="login-ticket-toast" onClick={() => setLoginToast(null)} role="status">
           <span className="ticket-mark">{TICKET_SYMBOL}</span>
           <span>{tr.dailySignIn(loginToast.reward)}</span>
