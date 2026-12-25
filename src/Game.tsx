@@ -170,9 +170,9 @@ const TileView = memo(function TileView({ tile, x, y, w, h, sel, hint, warn, sha
 
 /** 触屏按下角色名的显示时长（毫秒） */
 const FLASH_MS = 1800;
-/** 自适应卡片宽度上下限（像素）。触屏设备下限更高，避免卡片小到点不准。 */
-const FIT_MIN_TOUCH = 30;
-const FIT_MIN_TOUCH_WIDE = 34;
+/** 自适应卡片宽度上下限（像素）。触屏设备下限更高，避免后期关卡卡片小到手指点不准。 */
+const FIT_MIN_TOUCH = 36;
+const FIT_MIN_TOUCH_WIDE = 40;
 const FIT_MIN_MOUSE = 24;
 const FIT_MAX = 110;
 
@@ -289,22 +289,26 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   }, []);
 
   const { cols, rows } = level;
+  const isCompact = area.w <= 640;
   const calcGeo = useCallback((s: number) => {
     const w = s;
-    const h = Math.round(s * 1.2);
-    // 小卡片时收紧间距与边距，给窄屏手机多留一点可用空间
-    const gap = s <= 34 ? 2 : Math.max(3, Math.round(s * 0.07));
+    // 移动端紧凑屏使用更接近方形的卡片比例，减少横向浪费并显著放大可点击面积
+    const ratio = isCompact ? (cols >= 8 ? 1.05 : 1.12) : 1.2;
+    const h = Math.round(s * ratio);
+    // 移动端与小卡片收紧间距和外圈留白，让棋盘尽量铺满屏幕
+    const gap = isCompact ? (s <= 44 ? 2 : 3) : (s <= 34 ? 2 : Math.max(3, Math.round(s * 0.07)));
     const pw = w + gap;
     const ph = h + gap;
-    const padX = Math.max(10, Math.round(pw * (s <= 40 ? 0.42 : 0.5)));
-    const padY = Math.max(10, Math.round(ph * (s <= 40 ? 0.42 : 0.5)));
+    const padX = isCompact ? Math.max(6, Math.round(pw * 0.24)) : Math.max(10, Math.round(pw * (s <= 40 ? 0.42 : 0.5)));
+    const padY = isCompact ? Math.max(6, Math.round(ph * 0.24)) : Math.max(10, Math.round(ph * (s <= 40 ? 0.42 : 0.5)));
     return { w, h, gap, pw, ph, padX, padY, W: cols * pw - gap + padX * 2, H: rows * ph - gap + padY * 2 };
-  }, [cols, rows]);
+  }, [cols, rows, isCompact]);
 
   const fit = useMemo(() => {
-    // 扣除 .board-area 上下左右 10px 内边距（共 20px）及 4px 缓冲，用精确布局公式二分求解最大卡片宽度，彻底杜绝溢出导致的滚动条/提示条振荡闪烁
-    const availW = Math.max(0, area.w - 24);
-    const availH = Math.max(0, area.h - 24);
+    // 扣除 .board-area 内边距及缓冲，用精确布局公式二分求解最大卡片宽度，彻底杜绝溢出导致的滚动条/提示条振荡闪烁
+    const inset = isCompact ? 6 : 24;
+    const availW = Math.max(0, area.w - inset);
+    const availH = Math.max(0, area.h - inset);
     // 触屏设备：宁可让棋盘可滚动，也不把卡片缩到手指点不准的尺寸。
     const coarse = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
     const minFit = coarse ? (area.w >= 400 ? FIT_MIN_TOUCH_WIDE : FIT_MIN_TOUCH) : FIT_MIN_MOUSE;
@@ -322,7 +326,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       }
     }
     return best;
-  }, [area, calcGeo]);
+  }, [area, calcGeo, isCompact]);
   const size = settings.auto ? fit : settings.cardSize;
   const G = useMemo(() => calcGeo(size), [calcGeo, size]);
   const Gref = useRef(G);
@@ -633,8 +637,9 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       onProfile((p) => ({ ...p, seen: { ...p.seen, [tile.t]: (p.seen[tile.t] || 0) + 1 } }));
       if (isNew) {
         const k = keyN.current++;
-        setToasts((ts) => [...ts, { key: k, t: tile.t }]);
-        later(() => setToasts((ts) => ts.filter((x) => x.key !== k)), 3600);
+        // 同时只展示一条最新收录提示，避免快速消除时堆叠遮挡棋盘
+        setToasts([{ key: k, t: tile.t }]);
+        later(() => setToasts((ts) => ts.filter((x) => x.key !== k)), 2000);
       }
       const next: Run = {
         ...r,

@@ -604,6 +604,15 @@ export class AudioEngine {
     this.tone('triangle', 1480, t, 0.15, 0.04, 0.6);
   }
 
+  /** 菜单与 UI 按钮轻触音效：短促的机械继电器咔哒 + 柔和低中频余韵 */
+  uiClick() {
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.tone('triangle', 420, t, 0.06, 0.09, 0.25, 210);
+    this.tone('sine', 1120, t + 0.008, 0.075, 0.045, 0.35, 840);
+  }
+
   match(combo: number) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
